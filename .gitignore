@@ -3,6 +3,9 @@
 ##
 ## Get latest from https://github.com/github/gitignore/blob/main/VisualStudio.gitignore
 
+command-center/tailwindcss
+
+
 # User-specific files
 *.rsuser
 *.suo
