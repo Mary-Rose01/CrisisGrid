@@ -1,0 +1,127 @@
+@page "/units"
+@attribute [Authorize]
+@inject DispatchService Dispatch
+@inject LiveTicker Ticker
+@implements IDisposable
+
+<RoleGuard Roles="admin,dispatcher">
+    <div class="flex items-center justify-between mb-4">
+        <h1 class="text-xl font-bold">Units</h1>
+        <div class="flex gap-3">
+            <select class="@Ui.Input w-40" @bind="_filter" @bind:after="Load">
+                <option value="">All statuses</option>
+                <option value="available">available</option><option value="dispatched">dispatched</option><option value="offline">offline</option>
+            </select>
+            <button class="@Ui.BtnPrimary" @onclick="NewUnit">Add unit</button>
+        </div>
+    </div>
+    @if (_error != null) { <p class="text-red-400 mb-2">@_error</p> }
+
+    @if (_edit != null)
+    {
+        <div class="@Ui.Card mb-4 grid md:grid-cols-2 gap-3">
+            <div><label class="@Ui.Label">Name</label><input class="@Ui.Input" @bind="_edit.Name" /></div>
+            <div><label class="@Ui.Label">Agency</label>
+                <select class="@Ui.Input" @bind="_edit.AgencyId">@foreach (var a in _agencies) { <option value="@a.Id">@a.Name</option> }</select></div>
+            <div><label class="@Ui.Label">Latitude</label><input type="number" step="any" class="@Ui.Input" @bind="_edit.Lat" /></div>
+            <div><label class="@Ui.Label">Longitude</label><input type="number" step="any" class="@Ui.Input" @bind="_edit.Lng" /></div>
+            <div><label class="@Ui.Label">Linked responder</label>
+                <select class="@Ui.Input" @bind="_responderKey"><option value="">(none)</option>@foreach (var r in _responders) { <option value="@r.Id">@(r.FullName ?? r.Id.ToString()[..8])</option> }</select></div>
+            <div>
+                <label class="@Ui.Label">Capabilities</label>
+                <div class="flex flex-wrap gap-3 text-sm">
+                    @foreach (var t in IncidentTypes.All)
+                    {
+                        <label><input type="checkbox" checked="@_edit.Capability.Contains(t)" @onchange="e => ToggleCap(t, e)" /> @t</label>
+                    }
+                </div>
+            </div>
+            <div class="md:col-span-2 flex gap-2">
+                <button class="@Ui.BtnPrimary" @onclick="Save">Save</button>
+                <button class="@Ui.BtnGhost" @onclick="() => _edit = null">Cancel</button>
+            </div>
+        </div>
+    }
+
+    <div class="@Ui.Card overflow-x-auto">
+        <table class="w-full">
+            <thead><tr><th class="@Ui.Th">Name</th><th class="@Ui.Th">Agency</th><th class="@Ui.Th">Status</th><th class="@Ui.Th">Capability</th><th class="@Ui.Th">Location</th><th class="@Ui.Th"></th></tr></thead>
+            <tbody>
+            @foreach (var u in _units)
+            {
+                <tr class="border-t border-slate-800">
+                    <td class="@Ui.Td font-medium">@u.Name</td>
+                    <td class="@Ui.Td">@(_agencies.FirstOrDefault(a => a.Id == u.AgencyId)?.Name)</td>
+                    <td class="@Ui.Td"><StatusBadge Status="@u.Status" /></td>
+                    <td class="@Ui.Td">@foreach (var c in u.Capability) { <span class="mr-1 rounded bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs">@c</span> }</td>
+                    <td class="@Ui.Td text-slate-400">@u.Lat.ToString("F4"), @u.Lng.ToString("F4")</td>
+                    <td class="@Ui.Td"><button class="@Ui.BtnGhost" @onclick="() => Edit(u)">Edit</button></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</RoleGuard>
+
+@code {
+    private List<Unit> _units = new();
+    private List<Agency> _agencies = new();
+    private List<Profile> _responders = new();
+    private Unit? _edit;
+    private string _filter = "", _responderKey = "";
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _agencies = await Dispatch.GetAgenciesAsync();
+            _responders = await Dispatch.GetResponderProfilesAsync();
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        Ticker.Tick += OnTick;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        try { _units = await Dispatch.GetUnitsAsync(string.IsNullOrEmpty(_filter) ? null : _filter); }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+    }
+
+    private void NewUnit()
+    {
+        _edit = new Unit { AgencyId = _agencies.FirstOrDefault()?.Id ?? Guid.Empty, Lat = 10.3157, Lng = 123.8854, Capability = new() };
+        _responderKey = "";
+    }
+
+    private void Edit(Unit u)
+    {
+        _edit = new Unit { Id = u.Id, Name = u.Name, AgencyId = u.AgencyId, Lat = u.Lat, Lng = u.Lng, Status = u.Status, ResponderId = u.ResponderId, Capability = u.Capability.ToList() };
+        _responderKey = u.ResponderId?.ToString() ?? "";
+    }
+
+    private void ToggleCap(string t, ChangeEventArgs e)
+    {
+        if ((bool)(e.Value ?? false)) { if (!_edit!.Capability.Contains(t)) _edit.Capability.Add(t); }
+        else _edit!.Capability.Remove(t);
+    }
+
+    private async Task Save()
+    {
+        _error = null;
+        if (_edit == null) return;
+        if (string.IsNullOrWhiteSpace(_edit.Name)) { _error = "Name is required."; return; }
+        try
+        {
+            _edit.ResponderId = Guid.TryParse(_responderKey, out var g) ? g : null;
+            await Dispatch.SaveUnitAsync(_edit);
+            _edit = null;
+            await Load();
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+    }
+
+    private void OnTick() => InvokeAsync(async () => { if (_edit == null) { await Load(); StateHasChanged(); } });
+    public void Dispose() => Ticker.Tick -= OnTick;
+}

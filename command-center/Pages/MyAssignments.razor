@@ -1,0 +1,129 @@
+@page "/my-assignments"
+@attribute [Authorize]
+@inject DispatchService Dispatch
+@inject IncidentService Incidents
+@inject MapService Map
+@inject LiveTicker Ticker
+@implements IAsyncDisposable
+
+<RoleGuard Roles="responder">
+    <h1 class="text-xl font-bold mb-4">My assignment</h1>
+    @if (_error != null) { <p class="text-red-400 mb-2">@_error</p> }
+    @if (_msg != null) { <p class="text-emerald-400 mb-2">@_msg</p> }
+
+    @if (_loaded && _unit == null)
+    {
+        <p class="text-slate-400">No unit is linked to your account. Ask a dispatcher or admin to link you on the Units page.</p>
+    }
+    else if (_unit != null)
+    {
+        <div class="@Ui.Card mb-4 flex items-center gap-4">
+            <div><div class="text-xs uppercase text-slate-400">My unit</div><div class="font-semibold">@_unit.Name</div></div>
+            <StatusBadge Status="@_unit.Status" />
+            <span class="text-sm text-slate-400">@_unit.Lat.ToString("F4"), @_unit.Lng.ToString("F4")</span>
+            <button class="@Ui.BtnGhost ml-auto" @onclick="UpdateLocation">Update my location</button>
+        </div>
+        @if (_dispatch == null)
+        {
+            <p class="text-slate-400">No active assignment. You'll see it here as soon as a dispatcher assigns your unit.</p>
+        }
+        else if (_incident != null)
+        {
+            <div class="grid lg:grid-cols-2 gap-6">
+                <div class="@Ui.Card space-y-3">
+                    <div class="flex items-center gap-2"><PriorityBadge Label="@_incident.PriorityLabel" /><StatusBadge Status="@_dispatch.Status" /></div>
+                    <h2 class="text-lg font-bold">@_incident.Title</h2>
+                    <p class="text-sm text-slate-300">@_incident.Description</p>
+                    <p class="text-sm text-slate-400">@_incident.Type · @_incident.Barangay · @_incident.AffectedCount affected</p>
+                    <div class="grid grid-cols-3 gap-3 pt-2">
+                        <button class="@Ui.BtnPrimary py-4 text-base" disabled="@(_dispatch.Status != "confirmed")" @onclick='() => Advance("en_route")'>En route</button>
+                        <button class="@Ui.BtnPrimary py-4 text-base" disabled="@(_dispatch.Status != "en_route")" @onclick='() => Advance("on_scene")'>On scene</button>
+                        <button class="@Ui.BtnOk py-4 text-base" disabled="@(_dispatch.Status != "on_scene")" @onclick='() => Advance("completed")'>Completed</button>
+                    </div>
+                </div>
+                <div class="relative h-80"><div id="assign-map" class="absolute inset-0 rounded-md border border-slate-700"></div></div>
+            </div>
+        }
+    }
+</RoleGuard>
+
+@code {
+    private Unit? _unit;
+    private Dispatch? _dispatch;
+    private Incident? _incident;
+    private string? _error, _msg;
+    private bool _loaded, _mapReady;
+    private DotNetObjectReference<MyAssignments>? _ref;
+    private string? _mapKey;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Ticker.Tick += OnTick;
+        await Load();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_incident == null || _dispatch == null) { return; }
+        if (!_mapReady)
+        {
+            _ref = DotNetObjectReference.Create(this);
+            await Map.InitAsync("assign-map", _ref, allowDetails: false, _incident.Lat, _incident.Lng, 13);
+            _mapReady = true;
+            _mapKey = null;
+        }
+        var key = $"{_incident.Id}|{_unit?.Lat}|{_unit?.Lng}";
+        if (key != _mapKey) { _mapKey = key; await Map.ShowAssignmentAsync(_incident, _unit); }
+    }
+
+    private async Task Load()
+    {
+        try
+        {
+            _unit = await Dispatch.GetMyUnitAsync();
+            _dispatch = await Dispatch.GetMyDispatchAsync();
+            var incidentId = _dispatch?.IncidentId;
+            _incident = incidentId == null ? null : await Incidents.GetByIdAsync(incidentId.Value);
+            if (_incident == null && _mapReady) { await Map.DestroyAsync(); _mapReady = false; }
+            _error = null;
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        _loaded = true;
+    }
+
+    private async Task Advance(string status)
+    {
+        try { await Dispatch.AdvanceAsync(_dispatch!.Id, status); await Load(); }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+    }
+
+    private async Task UpdateLocation()
+    {
+        _msg = null; _error = null;
+        try
+        {
+            var module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/map.js");
+            var loc = await module.InvokeAsync<Loc>("getLocation");
+            await Dispatch.UpdateMyLocationAsync(loc.lat, loc.lng);
+            _msg = "Location updated.";
+            await Load();
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+    }
+
+    private record Loc(double lat, double lng);
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    [JSInvokable]
+    public void OnMarkerClicked(string kind, string id) { }
+
+    private void OnTick() => InvokeAsync(async () => { await Load(); StateHasChanged(); });
+
+    public async ValueTask DisposeAsync()
+    {
+        Ticker.Tick -= OnTick;
+        try { await Map.DestroyAsync(); } catch { }
+        _ref?.Dispose();
+    }
+}
