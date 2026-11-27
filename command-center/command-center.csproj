@@ -10,7 +10,13 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.12" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.12" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Authorization" Version="10.0.12" />
     <PackageReference Include="Supabase" Version="8.14.0" />
   </ItemGroup>
+
+  <!-- Tailwind v4 standalone CLI: Styles/app.css -> wwwroot/css/app.css -->
+  <Target Name="TailwindBuild" BeforeTargets="BeforeBuild" Condition="Exists('$(MSBuildProjectDirectory)/tailwindcss')">
+    <Exec Command="./tailwindcss -i Styles/app.css -o wwwroot/css/app.css" WorkingDirectory="$(MSBuildProjectDirectory)" ContinueOnError="true" />
+  </Target>
 
 </Project>
