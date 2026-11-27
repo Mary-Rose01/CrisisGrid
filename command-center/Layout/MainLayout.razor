@@ -1,16 +1,45 @@
-﻿@inherits LayoutComponentBase
-<div class="page">
-    <div class="sidebar">
+@inherits LayoutComponentBase
+@inject AuthService Auth
+@inject NavigationManager Nav
+@implements IDisposable
+
+<ToastHost />
+<div class="flex min-h-screen">
+    <aside class="w-60 shrink-0 bg-slate-900 border-r border-slate-800 p-4 flex flex-col gap-4">
+        <a href="/" class="text-lg font-bold text-sky-400">CrisisGrid</a>
         <NavMenu />
-    </div>
-
-    <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
-        </div>
-
-        <article class="content px-4">
+    </aside>
+    <div class="flex-1 flex flex-col min-w-0">
+        <header class="h-14 shrink-0 bg-slate-900 border-b border-slate-800 px-6 flex items-center justify-between">
+            <span class="text-sm text-slate-400">Disaster Response Command Center</span>
+            <div class="flex items-center gap-3 text-sm">
+                @if (Auth.IsSignedIn)
+                {
+                    <span>@(Auth.CurrentProfile?.FullName is { Length: > 0 } n ? n : Auth.Email)</span>
+                    <span class="rounded bg-slate-700 px-2 py-0.5 text-xs uppercase">@Auth.Role</span>
+                    <button class="@Ui.BtnGhost" @onclick="Logout">Logout</button>
+                }
+                else
+                {
+                    <a href="/login" class="text-sky-400">Login</a>
+                }
+            </div>
+        </header>
+        <main class="flex-1 p-6 min-w-0">
             @Body
-        </article>
-    </main>
+        </main>
+    </div>
 </div>
+
+@code {
+    protected override void OnInitialized() => Auth.OnAuthChanged += Changed;
+    private void Changed() => InvokeAsync(StateHasChanged);
+
+    private async Task Logout()
+    {
+        await Auth.SignOutAsync();
+        Nav.NavigateTo("/login");
+    }
+
+    public void Dispose() => Auth.OnAuthChanged -= Changed;
+}

@@ -1,39 +1,44 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="">command-center</a>
-        <button title="Navigation menu" class="navbar-toggler" @onclick="ToggleNavMenu">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-    </div>
-</div>
+@inject AuthService Auth
+@implements IDisposable
 
-<div class="@NavMenuCssClass nav-scrollable" @onclick="ToggleNavMenu">
-    <nav class="nav flex-column">
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
+<nav class="flex flex-col gap-1 text-sm">
+    @foreach (var item in Items.Where(Visible))
+    {
+        if (item.Ready)
+        {
+            <NavLink href="@item.Href" Match="@item.Match" class="block rounded-md px-3 py-2 text-slate-300 hover:bg-slate-800" ActiveClass="bg-slate-800 text-white font-semibold">
+                @item.Label
             </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="counter">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Counter
-            </NavLink>
-        </div>
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="weather">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Weather
-            </NavLink>
-        </div>
-    </nav>
-</div>
+        }
+        else
+        {
+            <span class="block rounded-md px-3 py-2 text-slate-600 cursor-not-allowed" title="Coming in a later feature">@item.Label <span class="text-[10px] uppercase">soon</span></span>
+        }
+    }
+</nav>
 
 @code {
-    private bool collapseNavMenu = true;
+    private record Item(string Label, string Href, string Roles, bool Ready = true, NavLinkMatch Match = NavLinkMatch.Prefix);
 
-    private string? NavMenuCssClass => collapseNavMenu ? "collapse" : null;
-
-    private void ToggleNavMenu()
+    private static readonly Item[] Items =
     {
-        collapseNavMenu = !collapseNavMenu;
-    }
+        new("Dashboard", "/dashboard", "admin,dispatcher"),
+        new("Map", "/map", "admin,dispatcher,responder,facility"),
+        new("Incidents", "/incidents", "admin,dispatcher,responder,facility"),
+        new("Units / Dispatch", "/units", "admin,dispatcher"),
+        new("My Assignments", "/my-assignments", "responder"),
+        new("Report Incident", "/report", "admin,dispatcher,responder,facility,citizen"),
+        new("My Reports", "/my-reports", "admin,dispatcher,responder,facility,citizen"),
+        new("Evacuation", "/evac", "admin,dispatcher,facility", false),
+        new("Inventory", "/inventory", "admin,dispatcher,responder,facility", false),
+        new("Comms", "/comms", "admin,dispatcher,responder,facility", false),
+        new("Admin: Users", "/admin/users", "admin"),
+        new("Public Map", "/public-map", "admin,dispatcher,responder,facility,citizen"),
+    };
+
+    private bool Visible(Item i) => i.Roles.Split(',').Contains(Auth.Role ?? "");
+
+    protected override void OnInitialized() => Auth.OnAuthChanged += Changed;
+    private void Changed() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Auth.OnAuthChanged -= Changed;
 }

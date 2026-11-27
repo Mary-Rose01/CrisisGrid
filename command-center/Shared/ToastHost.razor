@@ -1,0 +1,17 @@
+@inject ToastService Toasts
+@implements IDisposable
+
+<div class="fixed top-4 right-4 z-[9999] flex flex-col gap-2">
+    @foreach (var t in Toasts.Items)
+    {
+        <div class="rounded-md px-4 py-3 shadow-lg text-sm font-semibold text-white @(t.Kind == "critical" ? "bg-red-600" : "bg-slate-700")">
+            @t.Text
+        </div>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized() => Toasts.OnChange += Changed;
+    private void Changed() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Toasts.OnChange -= Changed;
+}

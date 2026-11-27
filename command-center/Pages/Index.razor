@@ -1,0 +1,10 @@
+@page "/"
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<p class="text-slate-400">Redirecting…</p>
+
+@code {
+    protected override void OnInitialized() =>
+        Nav.NavigateTo(Auth.IsSignedIn ? Auth.HomeRoute() : "/login", replace: true);
+}
