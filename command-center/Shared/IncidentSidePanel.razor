@@ -1,0 +1,23 @@
+<div class="space-y-2">
+    <h2 class="text-sm font-semibold text-slate-300">Top 10 open incidents</h2>
+    @if (Incidents.Count == 0)
+    {
+        <p class="text-sm text-slate-500">No open incidents.</p>
+    }
+    @foreach (var i in Incidents.Take(10))
+    {
+        <button class="w-full text-left rounded-md bg-slate-800 hover:bg-slate-700 p-2" @onclick="() => OnSelect.InvokeAsync(i)">
+            <div class="flex items-center justify-between gap-2">
+                <PriorityBadge Label="@i.PriorityLabel" />
+                <span class="text-xs text-slate-400">@Ui.Ago(i.CreatedAt)</span>
+            </div>
+            <div class="text-sm font-medium mt-1 truncate">@i.Title</div>
+            <div class="text-xs text-slate-400">@i.Type · @Ui.Pretty(i.Status)</div>
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter] public List<Incident> Incidents { get; set; } = new();
+    [Parameter] public EventCallback<Incident> OnSelect { get; set; }
+}

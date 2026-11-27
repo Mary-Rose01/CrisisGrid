@@ -1,0 +1,54 @@
+@page "/public-map"
+@layout EmptyLayout
+@attribute [AllowAnonymous]
+@inject MapService Map
+@inject LiveTicker Ticker
+@implements IAsyncDisposable
+
+<div class="flex flex-col h-screen">
+    <div class="bg-amber-500 text-slate-900 px-4 py-2 text-sm font-semibold flex items-center justify-between">
+        <span>Public advisory view: verified, active incidents and evacuation centers only.</span>
+        <a href="/login" class="underline">Staff login</a>
+    </div>
+    <div class="relative flex-1">
+        <div id="public-map" class="absolute inset-0"></div>
+        <div class="absolute bottom-3 left-3 z-[500]"><MapLegend ShowUnits="false" /></div>
+        @if (_error != null) { <div class="absolute top-3 right-3 z-[500] bg-red-700 px-3 py-1 rounded text-sm">@_error</div> }
+    </div>
+</div>
+
+@code {
+    private string? _error;
+    private DotNetObjectReference<PublicMap>? _ref;
+    private bool _ready;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _ref = DotNetObjectReference.Create(this);
+        await Map.InitAsync("public-map", _ref, allowDetails: false);
+        _ready = true;
+        Ticker.Tick += OnTick;
+        await Refresh();
+    }
+
+    private async Task Refresh()
+    {
+        if (!_ready) return;
+        try { await Map.RefreshPublicAsync(); _error = null; }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        StateHasChanged();
+    }
+
+    private void OnTick() => InvokeAsync(Refresh);
+
+    [JSInvokable]
+    public void OnMarkerClicked(string kind, string id) { }
+
+    public async ValueTask DisposeAsync()
+    {
+        Ticker.Tick -= OnTick;
+        try { await Map.DestroyAsync(); } catch { }
+        _ref?.Dispose();
+    }
+}

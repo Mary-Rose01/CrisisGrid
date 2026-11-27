@@ -1,0 +1,92 @@
+@page "/map"
+@attribute [Authorize]
+@inject MapService MapSvc
+@inject LiveTicker Ticker
+@inject NavigationManager Nav
+@implements IAsyncDisposable
+
+<RoleGuard Roles="admin,dispatcher,responder,facility">
+    <div class="flex flex-col gap-3" style="height: calc(100vh - 6.5rem)">
+        <div class="flex flex-wrap items-center gap-4 text-sm">
+            <label><input type="checkbox" checked="@_showInc" @onchange="e => Toggle('i', e)" /> Incidents</label>
+            <label><input type="checkbox" checked="@_showUnits" @onchange="e => Toggle('u', e)" /> Units</label>
+            <label><input type="checkbox" checked="@_showEvac" @onchange="e => Toggle('e', e)" /> Evac centers</label>
+            <span class="text-slate-600">|</span>
+            <select class="@Ui.Input w-36" @bind="_type" @bind:after="Refresh"><option value="">All types</option>@foreach (var t in IncidentTypes.All) { <option value="@t">@t</option> }</select>
+            <select class="@Ui.Input w-40" @bind="_status" @bind:after="Refresh"><option value="">All open statuses</option>@foreach (var s in IncidentStatuses.Open) { <option value="@s">@Ui.Pretty(s)</option> }</select>
+            @if (_error != null) { <span class="text-red-400">@_error</span> }
+        </div>
+        <div class="flex flex-1 gap-3 min-h-0">
+            <div class="relative flex-1 min-h-0">
+                <div id="main-map" class="absolute inset-0 rounded-md border border-slate-700"></div>
+                <div class="absolute bottom-3 left-3 z-[500]"><MapLegend /></div>
+            </div>
+            <div class="w-72 overflow-y-auto @Ui.Card">
+                <IncidentSidePanel Incidents="_panel" OnSelect="Select" />
+            </div>
+        </div>
+    </div>
+</RoleGuard>
+
+@code {
+    private bool _showInc = true, _showUnits = true, _showEvac = true, _ready;
+    private string _type = "", _status = "";
+    private string? _error;
+    private List<Incident> _panel = new();
+    private DotNetObjectReference<Pages.Map>? _ref;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _ref = DotNetObjectReference.Create(this);
+        await MapSvc.InitAsync("main-map", _ref, allowDetails: true);
+        _ready = true;
+        Ticker.Tick += OnTick;
+        await Refresh();
+    }
+
+    private async Task Refresh()
+    {
+        if (!_ready) return;
+        try
+        {
+            await MapSvc.RefreshStaffAsync(i => (_type == "" || i.Type == _type) && (_status == "" || i.Status == _status));
+            _panel = MapSvc.Incidents.Where(i => (_type == "" || i.Type == _type) && (_status == "" || i.Status == _status)).ToList();
+            _error = null;
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        StateHasChanged();
+    }
+
+    private void OnTick() => InvokeAsync(Refresh);
+
+    private async Task Toggle(char which, ChangeEventArgs e)
+    {
+        var v = (bool)(e.Value ?? false);
+        switch (which)
+        {
+            case 'i': _showInc = v; await MapSvc.SetLayerVisibleAsync("incidents", v); break;
+            case 'u': _showUnits = v; await MapSvc.SetLayerVisibleAsync("units", v); await MapSvc.SetLayerVisibleAsync("lines", v); break;
+            case 'e': _showEvac = v; await MapSvc.SetLayerVisibleAsync("evac", v); break;
+        }
+    }
+
+    private async Task Select(Incident i)
+    {
+        await MapSvc.FlyToAsync(i.Lat, i.Lng);
+        await MapSvc.OpenPopupAsync(i.Id);
+    }
+
+    [JSInvokable]
+    public void OnMarkerClicked(string kind, string id)
+    {
+        if (kind == "incident") Nav.NavigateTo($"/incidents/{id}");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Ticker.Tick -= OnTick;
+        try { await MapSvc.DestroyAsync(); } catch { }
+        _ref?.Dispose();
+    }
+}
