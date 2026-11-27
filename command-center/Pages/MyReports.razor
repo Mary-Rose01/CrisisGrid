@@ -1,0 +1,47 @@
+@page "/my-reports"
+@attribute [Authorize]
+@inject IncidentService Incidents
+@inject LiveTicker Ticker
+@implements IDisposable
+
+<RoleGuard>
+    <h1 class="text-xl font-bold mb-4">My reports</h1>
+    @if (_error != null) { <p class="text-red-400">@_error</p> }
+    <div class="@Ui.Card overflow-x-auto">
+        <table class="w-full">
+            <thead><tr><th class="@Ui.Th">Title</th><th class="@Ui.Th">Type</th><th class="@Ui.Th">Priority</th><th class="@Ui.Th">Status</th><th class="@Ui.Th">Submitted</th></tr></thead>
+            <tbody>
+            @foreach (var i in _items)
+            {
+                <tr class="border-t border-slate-800">
+                    <td class="@Ui.Td">@i.Title</td><td class="@Ui.Td">@i.Type</td>
+                    <td class="@Ui.Td"><PriorityBadge Label="@i.PriorityLabel" /></td>
+                    <td class="@Ui.Td"><StatusBadge Status="@i.Status" /></td>
+                    <td class="@Ui.Td text-slate-400">@Ui.When(i.CreatedAt)</td>
+                </tr>
+            }
+            @if (_items.Count == 0) { <tr><td colspan="5" class="@Ui.Td text-slate-500">No reports yet.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</RoleGuard>
+
+@code {
+    private List<Incident> _items = new();
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Ticker.Tick += OnTick;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        try { _items = await Incidents.GetMineAsync(); _error = null; }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+    }
+
+    private void OnTick() => InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    public void Dispose() => Ticker.Tick -= OnTick;
+}

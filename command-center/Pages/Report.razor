@@ -1,0 +1,71 @@
+@page "/report"
+@attribute [Authorize]
+@inject IncidentService Incidents
+
+<RoleGuard>
+    <h1 class="text-xl font-bold mb-4">Report an incident</h1>
+    @if (_created != null)
+    {
+        <div class="@Ui.Card border-emerald-700 mb-4 space-y-2">
+            <p class="text-emerald-400 font-semibold">Report submitted. Thank you.</p>
+            <p>Computed priority: <PriorityBadge Label="@_created.PriorityLabel" /> <span class="text-slate-400">(score @_created.PriorityScore)</span></p>
+            <button class="@Ui.BtnGhost" @onclick="Reset">Submit another</button>
+            <a class="text-sky-400 underline ml-2" href="/my-reports">My reports</a>
+        </div>
+    }
+    else
+    {
+        <div class="grid lg:grid-cols-2 gap-6">
+            <div class="@Ui.Card space-y-3">
+                <div>
+                    <label class="@Ui.Label">Type</label>
+                    <select class="@Ui.Input" @bind="_i.Type">@foreach (var t in IncidentTypes.All) { <option value="@t">@t</option> }</select>
+                </div>
+                <div><label class="@Ui.Label">Title</label><input class="@Ui.Input" @bind="_i.Title" /></div>
+                <div><label class="@Ui.Label">Description</label><textarea class="@Ui.Input" rows="3" @bind="_i.Description"></textarea></div>
+                <div>
+                    <label class="@Ui.Label">Severity: @_i.Severity (@Labels[_i.Severity - 1])</label>
+                    <input type="range" min="1" max="5" class="w-full" @bind="_i.Severity" @bind:event="oninput" />
+                </div>
+                <div><label class="@Ui.Label">People affected</label><input type="number" min="0" class="@Ui.Input" @bind="_i.AffectedCount" /></div>
+                <label class="flex items-center gap-2 text-sm"><input type="checkbox" @bind="_i.HasVulnerable" /> Vulnerable people present (children, elderly, disabled)</label>
+                <div><label class="@Ui.Label">Barangay</label><input class="@Ui.Input" @bind="_i.Barangay" /></div>
+            </div>
+            <div class="@Ui.Card space-y-3">
+                <label class="@Ui.Label">Location</label>
+                <LocationPicker OnPicked="OnPicked" />
+                @if (_error != null) { <p class="text-sm text-red-400">@_error</p> }
+                <button class="@Ui.BtnPrimary" disabled="@_busy" @onclick="Submit">@(_busy ? "Submitting…" : "Submit report")</button>
+            </div>
+        </div>
+    }
+</RoleGuard>
+
+@code {
+    private static readonly string[] Labels = { "Minor", "Low", "Moderate", "Serious", "Catastrophic" };
+    private Incident _i = New();
+    private Incident? _created;
+    private double? _lat, _lng;
+    private string? _error;
+    private bool _busy;
+
+    private static Incident New() => new() { Type = "flood", Severity = 3 };
+
+    private void OnPicked((double lat, double lng) p) { _lat = p.lat; _lng = p.lng; }
+    private void Reset() { _i = New(); _created = null; _lat = _lng = null; }
+
+    private async Task Submit()
+    {
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_i.Title)) { _error = "Please enter a title."; return; }
+        if (_lat is null || _lng is null) { _error = "Please pick a location on the map."; return; }
+        _busy = true;
+        try
+        {
+            _i.Lat = _lat.Value; _i.Lng = _lng.Value;
+            _created = await Incidents.CreateAsync(_i);
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        finally { _busy = false; }
+    }
+}

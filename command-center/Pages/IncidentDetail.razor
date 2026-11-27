@@ -1,0 +1,112 @@
+@page "/incidents/{Id:guid}"
+@attribute [Authorize]
+@inject IncidentService Incidents
+@inject AuthService Auth
+@inject LiveTicker Ticker
+@implements IDisposable
+
+<RoleGuard Roles="admin,dispatcher,responder,facility">
+    <a href="/incidents" class="text-sm text-sky-400">&larr; Back to queue</a>
+    @if (_error != null) { <p class="text-red-400 my-2">@_error</p> }
+    @if (_i == null)
+    {
+        <p class="mt-4 text-slate-400">@(_loaded ? "Incident not found." : "Loading…")</p>
+    }
+    else
+    {
+        <div class="flex flex-wrap items-center gap-3 mt-2 mb-4">
+            <h1 class="text-2xl font-bold">@_i.Title</h1>
+            <PriorityBadge Label="@_i.PriorityLabel" />
+            <StatusBadge Status="@_i.Status" />
+        </div>
+        <div class="grid lg:grid-cols-3 gap-6">
+            <div class="lg:col-span-2 space-y-6">
+                <div class="@Ui.Card space-y-2">
+                    <div class="text-sm text-slate-400">@_i.Type · @_i.Barangay · reported @Ui.When(_i.CreatedAt)</div>
+                    <p>@(_i.Description ?? "No description.")</p>
+                    <div class="text-sm text-slate-400">Location: @_i.Lat.ToString("F5"), @_i.Lng.ToString("F5") · Affected: @_i.AffectedCount · Severity: @_i.Severity/5</div>
+                </div>
+
+                <div class="@Ui.Card">
+                    <h2 class="font-semibold mb-2">Priority score: @_i.PriorityScore</h2>
+                    <div class="flex flex-wrap gap-2 text-xs">
+                        @foreach (var (label, pts) in Factors())
+                        {
+                            <span class="rounded-full bg-slate-800 border border-slate-700 px-3 py-1">@label <b class="text-sky-400">+@pts</b></span>
+                        }
+                    </div>
+                    <p class="text-xs text-slate-500 mt-2">Computed in Postgres by the compute_priority trigger. Chips are an explanation only.</p>
+                </div>
+
+                @if (Roles.IsOps(Auth.Role))
+                {
+                    <div class="@Ui.Card">
+                        <h2 class="font-semibold mb-2">Actions</h2>
+                        <div class="flex flex-wrap gap-2">
+                            <button class="@Ui.BtnPrimary" disabled="@(_i.Status != "reported")" @onclick='() => Set("verified")'>Verify</button>
+                            <button class="@Ui.BtnDanger" disabled="@(_i.Status is "resolved" or "rejected")" @onclick='() => Set("rejected")'>Reject</button>
+                            <button class="@Ui.BtnOk" disabled="@(_i.Status is "resolved" or "rejected")" @onclick='() => Set("resolved")'>Mark resolved</button>
+                        </div>
+                    </div>
+                    <DispatchPanel IncidentId="_i.Id" IncidentStatus="@_i.Status" OnChanged="Load" />
+                }
+            </div>
+
+            <div class="@Ui.Card h-fit">
+                <h2 class="font-semibold mb-3">Timeline</h2>
+                <ol class="space-y-3 border-l border-slate-700 pl-4">
+                    @foreach (var e in _events)
+                    {
+                        <li>
+                            <div class="text-sm font-medium capitalize">@Ui.Pretty(e.Event)</div>
+                            @if (!string.IsNullOrWhiteSpace(e.Note)) { <div class="text-xs text-slate-400">@e.Note</div> }
+                            <div class="text-xs text-slate-500">@Ui.When(e.CreatedAt)</div>
+                        </li>
+                    }
+                </ol>
+            </div>
+        </div>
+    }
+</RoleGuard>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private Incident? _i;
+    private List<IncidentEvent> _events = new();
+    private string? _error;
+    private bool _loaded;
+
+    protected override async Task OnParametersSetAsync() => await Load();
+    protected override void OnInitialized() => Ticker.Tick += OnTick;
+
+    private async Task Load()
+    {
+        try
+        {
+            _i = await Incidents.GetByIdAsync(Id);
+            _events = _i == null ? new() : await Incidents.GetEventsAsync(Id);
+            _error = null;
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        _loaded = true;
+    }
+
+    private async Task Set(string status)
+    {
+        try { await Incidents.SetStatusAsync(Id, status); await Load(); }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+    }
+
+    private IEnumerable<(string, int)> Factors()
+    {
+        var i = _i!;
+        yield return ("Severity", i.Severity * 12);
+        yield return ("Affected", Math.Min(i.AffectedCount / 5, 25));
+        if (i.HasVulnerable) yield return ("Vulnerable", 10);
+        yield return ("Type: " + i.Type, i.Type switch { "earthquake" or "fire" => 8, "landslide" => 6, "flood" or "typhoon" => 5, "medical" => 4, _ => 0 });
+        yield return ("Verification", Math.Min(i.VerificationScore * 2, 10));
+    }
+
+    private void OnTick() => InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    public void Dispose() => Ticker.Tick -= OnTick;
+}

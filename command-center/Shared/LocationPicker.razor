@@ -1,0 +1,60 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div class="space-y-2">
+    <div id="picker-map" class="h-64 w-full rounded-md border border-slate-700"></div>
+    <div class="flex items-center gap-3">
+        <button type="button" class="@Ui.BtnGhost" @onclick="UseMyLocation">Use my location</button>
+        <span class="text-xs text-slate-400">
+            @if (Lat is null) { <text>Click the map to set the incident location.</text> }
+            else { <text>@Lat?.ToString("F5"), @Lng?.ToString("F5")</text> }
+        </span>
+    </div>
+    @if (_error != null) { <p class="text-xs text-red-400">@_error</p> }
+</div>
+
+@code {
+    [Parameter] public double? Lat { get; set; }
+    [Parameter] public double? Lng { get; set; }
+    [Parameter] public EventCallback<(double lat, double lng)> OnPicked { get; set; }
+
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<LocationPicker>? _ref;
+    private string? _error;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/map.js");
+        _ref = DotNetObjectReference.Create(this);
+        await _module.InvokeVoidAsync("initPicker", "picker-map", _ref, 10.3157, 123.8854, 12);
+    }
+
+    [JSInvokable]
+    public async Task OnLocationPicked(double lat, double lng)
+    {
+        Lat = lat; Lng = lng;
+        await OnPicked.InvokeAsync((lat, lng));
+        StateHasChanged();
+    }
+
+    private async Task UseMyLocation()
+    {
+        _error = null;
+        try
+        {
+            var loc = await _module!.InvokeAsync<LatLng>("getLocation");
+            await _module.InvokeVoidAsync("setPickerLocation", loc.lat, loc.lng);
+            await OnLocationPicked(loc.lat, loc.lng);
+        }
+        catch (Exception ex) { _error = "Could not get location: " + ex.Message; }
+    }
+
+    public record LatLng(double lat, double lng);
+
+    public async ValueTask DisposeAsync()
+    {
+        try { if (_module != null) { await _module.InvokeVoidAsync("destroyPicker"); await _module.DisposeAsync(); } } catch { }
+        _ref?.Dispose();
+    }
+}

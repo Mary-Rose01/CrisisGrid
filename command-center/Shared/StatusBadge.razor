@@ -1,0 +1,18 @@
+<span class="inline-block rounded-full px-2 py-0.5 text-xs font-medium capitalize @Css">@Ui.Pretty(Status)</span>
+
+@code {
+    [Parameter] public string Status { get; set; } = "";
+
+    private string Css => Status switch
+    {
+        "reported" => "bg-slate-600 text-slate-100",
+        "verified" => "bg-sky-700 text-sky-100",
+        "assigned" or "confirmed" => "bg-purple-700 text-purple-100",
+        "en_route" => "bg-amber-600 text-white",
+        "on_scene" => "bg-orange-700 text-white",
+        "resolved" or "completed" or "available" => "bg-emerald-700 text-emerald-100",
+        "rejected" or "cancelled" or "offline" => "bg-red-900 text-red-200",
+        "dispatched" => "bg-purple-700 text-purple-100",
+        _ => "bg-slate-700 text-slate-100"
+    };
+}

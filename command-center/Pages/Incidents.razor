@@ -1,0 +1,59 @@
+@page "/incidents"
+@attribute [Authorize]
+@inject IncidentService IncSvc
+@inject LiveTicker Ticker
+@inject NavigationManager Nav
+@implements IDisposable
+
+<RoleGuard Roles="admin,dispatcher,responder,facility">
+    <h1 class="text-xl font-bold mb-4">Incident queue</h1>
+    <div class="flex flex-wrap gap-3 mb-4">
+        <select class="@Ui.Input w-40" @bind="_type" @bind:after="Reload"><option value="">All types</option>@foreach (var t in IncidentTypes.All) { <option value="@t">@t</option> }</select>
+        <select class="@Ui.Input w-44" @bind="_status" @bind:after="Reload"><option value="">Open (all)</option>@foreach (var s in IncidentStatuses.All) { <option value="@s">@Ui.Pretty(s)</option> }</select>
+        <select class="@Ui.Input w-40" @bind="_priority" @bind:after="Reload"><option value="">All priorities</option>@foreach (var p in Priorities.All) { <option value="@p">@p</option> }</select>
+    </div>
+    @if (_error != null) { <p class="text-red-400 mb-2">@_error</p> }
+    <div class="@Ui.Card overflow-x-auto">
+        <table class="w-full">
+            <thead><tr>
+                <th class="@Ui.Th">Priority</th><th class="@Ui.Th">Type</th><th class="@Ui.Th">Title</th><th class="@Ui.Th">Barangay</th>
+                <th class="@Ui.Th">Affected</th><th class="@Ui.Th">Status</th><th class="@Ui.Th">Age</th>
+            </tr></thead>
+            <tbody>
+            @foreach (var i in _items)
+            {
+                <tr class="border-t border-slate-800 hover:bg-slate-800 cursor-pointer" @onclick="() => Open(i.Id)">
+                    <td class="@Ui.Td"><PriorityBadge Label="@i.PriorityLabel" /> <span class="text-xs text-slate-500">@i.PriorityScore</span></td>
+                    <td class="@Ui.Td">@i.Type</td><td class="@Ui.Td font-medium">@i.Title</td><td class="@Ui.Td">@i.Barangay</td>
+                    <td class="@Ui.Td">@i.AffectedCount</td>
+                    <td class="@Ui.Td"><StatusBadge Status="@i.Status" /></td>
+                    <td class="@Ui.Td text-slate-400">@Ui.Ago(i.CreatedAt)</td>
+                </tr>
+            }
+            @if (_items.Count == 0) { <tr><td colspan="7" class="@Ui.Td text-slate-500">No incidents match.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</RoleGuard>
+
+@code {
+    private List<Incident> _items = new();
+    private string _type = "", _status = "", _priority = "";
+    private string? _error;
+    private void Open(Guid id) => Nav.NavigateTo("/incidents/" + id);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Ticker.Tick += OnTick;
+        await Reload();
+    }
+
+    private async Task Reload()
+    {
+        try { _items = await IncSvc.GetQueueAsync(_type, _status, _priority); _error = null; }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+    }
+
+    private void OnTick() => InvokeAsync(async () => { await Reload(); StateHasChanged(); });
+    public void Dispose() => Ticker.Tick -= OnTick;
+}

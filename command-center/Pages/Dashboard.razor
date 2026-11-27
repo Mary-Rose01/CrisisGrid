@@ -1,0 +1,60 @@
+@page "/dashboard"
+@attribute [Authorize]
+@inject IncidentService Incidents
+@inject LiveTicker Ticker
+@inject NavigationManager Nav
+@implements IDisposable
+
+<RoleGuard Roles="admin,dispatcher">
+    <h1 class="text-xl font-bold mb-4">Dashboard</h1>
+    @if (_error != null) { <p class="text-red-400 mb-2">@_error</p> }
+    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+        @foreach (var p in Priorities.All)
+        {
+            <div class="@Ui.Card"><div class="text-xs uppercase text-slate-400">@p</div><div class="text-3xl font-bold">@Count(p)</div></div>
+        }
+        <div class="@Ui.Card"><div class="text-xs uppercase text-slate-400">Open incidents</div><div class="text-3xl font-bold">@_stats.Sum(s => s.Total)</div></div>
+    </div>
+    <div class="@Ui.Card">
+        <h2 class="font-semibold mb-3">Top 5 critical</h2>
+        @if (_top.Count == 0) { <p class="text-sm text-slate-500">No critical incidents.</p> }
+        @foreach (var i in _top)
+        {
+            <button class="w-full text-left flex items-center gap-3 rounded-md hover:bg-slate-800 p-2" @onclick="() => Open(i.Id)">
+                <PriorityBadge Label="@i.PriorityLabel" />
+                <span class="flex-1 font-medium">@i.Title</span>
+                <span class="text-xs text-slate-400">@i.Barangay</span>
+                <StatusBadge Status="@i.Status" />
+            </button>
+        }
+    </div>
+</RoleGuard>
+
+@code {
+    private List<IncidentStat> _stats = new();
+    private List<Incident> _top = new();
+    private string? _error;
+    private void Open(Guid id) => Nav.NavigateTo("/incidents/" + id);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Ticker.Tick += OnTick;
+        await Load();
+    }
+
+    private int Count(string label) => _stats.Where(s => s.PriorityLabel == label).Sum(s => s.Total);
+
+    private async Task Load()
+    {
+        try
+        {
+            _stats = await Incidents.GetStatsAsync();
+            _top = (await Incidents.GetQueueAsync(priority: "critical", limit: 5));
+            _error = null;
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+    }
+
+    private void OnTick() => InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    public void Dispose() => Ticker.Tick -= OnTick;
+}
