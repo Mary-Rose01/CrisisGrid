@@ -1,0 +1,42 @@
+@page "/login"
+@layout EmptyLayout
+@attribute [AllowAnonymous]
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<div class="min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-sm @Ui.Card space-y-4">
+        <h1 class="text-xl font-bold text-sky-400">CrisisGrid Sign in</h1>
+        <div><label class="@Ui.Label">Email</label><input class="@Ui.Input" type="email" @bind="_email" /></div>
+        <div><label class="@Ui.Label">Password</label><input class="@Ui.Input" type="password" @bind="_password" @onkeyup="OnKey" /></div>
+        @if (_error != null) { <p class="text-sm text-red-400">@_error</p> }
+        <button class="@Ui.BtnPrimary w-full" disabled="@_busy" @onclick="SignIn">@(_busy ? "Signing in…" : "Sign in")</button>
+        <p class="text-sm text-slate-400">No account? <a class="text-sky-400 underline" href="/register">Register</a> · <a class="text-sky-400 underline" href="/public-map">Public map</a></p>
+    </div>
+</div>
+
+@code {
+    private string _email = "", _password = "";
+    private string? _error;
+    private bool _busy;
+
+    protected override void OnInitialized()
+    {
+        if (Auth.IsSignedIn) Nav.NavigateTo(Auth.HomeRoute(), replace: true);
+    }
+
+    private async Task OnKey(KeyboardEventArgs e) { if (e.Key == "Enter") await SignIn(); }
+
+    private async Task SignIn()
+    {
+        _error = null; _busy = true;
+        try
+        {
+            await Auth.SignInAsync(_email.Trim(), _password);
+            if (!Auth.IsSignedIn) { _error = "Signed in, but your profile could not be loaded: " + Auth.LastError; return; }
+            Nav.NavigateTo(Auth.HomeRoute());
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        finally { _busy = false; }
+    }
+}

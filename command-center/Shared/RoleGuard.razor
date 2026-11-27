@@ -1,0 +1,31 @@
+@inject AuthService Auth
+@inject NavigationManager Nav
+@implements IDisposable
+
+@if (_allowed)
+{
+    @ChildContent
+}
+
+@code {
+    /// Comma separated roles. Empty = any signed-in user. UX only; RLS is the real lock.
+    [Parameter] public string Roles { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private bool _allowed;
+
+    protected override void OnInitialized() => Auth.OnAuthChanged += Recheck;
+
+    protected override void OnParametersSet() => Evaluate();
+
+    private void Recheck() => InvokeAsync(() => { Evaluate(); StateHasChanged(); });
+
+    private void Evaluate()
+    {
+        if (!Auth.IsSignedIn) { _allowed = false; Nav.NavigateTo("/login", replace: true); return; }
+        var allowed = Roles.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        _allowed = allowed.Length == 0 || allowed.Contains(Auth.Role ?? "");
+        if (!_allowed) Nav.NavigateTo("/unauthorized", replace: true);
+    }
+
+    public void Dispose() => Auth.OnAuthChanged -= Recheck;
+}

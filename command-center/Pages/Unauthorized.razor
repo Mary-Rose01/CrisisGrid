@@ -1,0 +1,15 @@
+@page "/unauthorized"
+@layout EmptyLayout
+@attribute [AllowAnonymous]
+@inject AuthService Auth
+@inject NavigationManager Nav
+
+<div class="min-h-screen flex flex-col items-center justify-center gap-3">
+    <h1 class="text-2xl font-bold text-red-400">You don't have access</h1>
+    <p class="text-slate-400">Your role does not allow viewing this page.</p>
+    <button class="@Ui.BtnPrimary" @onclick="Back">Back</button>
+</div>
+
+@code {
+    private void Back() => Nav.NavigateTo(Auth.IsSignedIn ? Auth.HomeRoute() : "/login");
+}

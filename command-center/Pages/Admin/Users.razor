@@ -1,0 +1,76 @@
+@page "/admin/users"
+@attribute [Authorize]
+@inject SupabaseService Sb
+@inject DispatchService Dispatch
+@using static Supabase.Postgrest.Constants
+
+<RoleGuard Roles="admin">
+    <h1 class="text-xl font-bold mb-4">Users and roles</h1>
+    @if (_error != null) { <p class="text-red-400 mb-2">@_error</p> }
+    @if (_msg != null) { <p class="text-emerald-400 mb-2">@_msg</p> }
+    <div class="@Ui.Card overflow-x-auto">
+        <table class="w-full">
+            <thead><tr><th class="@Ui.Th">Name</th><th class="@Ui.Th">Role</th><th class="@Ui.Th">Agency</th><th class="@Ui.Th"></th></tr></thead>
+            <tbody>
+            @foreach (var r in _rows)
+            {
+                <tr class="border-t border-slate-800">
+                    <td class="@Ui.Td">@(string.IsNullOrWhiteSpace(r.P.FullName) ? r.P.Id.ToString()[..8] : r.P.FullName)</td>
+                    <td class="@Ui.Td">
+                        <select class="@Ui.Input" @bind="r.Role">
+                            @foreach (var role in Roles.All) { <option value="@role">@role</option> }
+                        </select>
+                    </td>
+                    <td class="@Ui.Td">
+                        <select class="@Ui.Input" @bind="r.AgencyKey">
+                            <option value="">(none)</option>
+                            @foreach (var a in _agencies) { <option value="@a.Id">@a.Name</option> }
+                        </select>
+                    </td>
+                    <td class="@Ui.Td"><button class="@Ui.BtnPrimary" @onclick="() => Save(r)">Save</button></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</RoleGuard>
+
+@code {
+    private class Row
+    {
+        public Profile P { get; set; } = new();
+        public string Role { get; set; } = "citizen";
+        public string AgencyKey { get; set; } = "";
+    }
+
+    private List<Row> _rows = new();
+    private List<Agency> _agencies = new();
+    private string? _error, _msg;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _agencies = await Dispatch.GetAgenciesAsync();
+            var profiles = (await Sb.Client.From<Profile>().Order("created_at", Ordering.Ascending).Get()).Models;
+            _rows = profiles.Select(p => new Row { P = p, Role = p.Role, AgencyKey = p.AgencyId?.ToString() ?? "" }).ToList();
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+    }
+
+    private async Task Save(Row r)
+    {
+        _error = _msg = null;
+        try
+        {
+            Guid? agency = Guid.TryParse(r.AgencyKey, out var g) ? g : null;
+            await Sb.Client.From<Profile>().Filter("id", Operator.Equals, r.P.Id.ToString())
+                .Set(x => x.Role, r.Role)
+                .Set(x => x.AgencyId!, agency)
+                .Update();
+            r.P.Role = r.Role; r.P.AgencyId = agency;
+            _msg = $"Saved {r.P.FullName}.";
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+    }
+}
