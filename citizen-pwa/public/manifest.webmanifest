@@ -1,0 +1,9 @@
+{
+  "name": "CrisisGrid Citizen PWA",
+  "short_name": "CrisisGrid",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#0284c7",
+  "description": "Offline-capable disaster incident reporting and live public advisory map."
+}
