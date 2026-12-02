@@ -1,27 +1,47 @@
 @page "/map"
 @attribute [Authorize]
 @inject MapService MapSvc
+@inject RealtimeService Realtime
 @inject LiveTicker Ticker
 @inject NavigationManager Nav
 @implements IAsyncDisposable
 
 <RoleGuard Roles="admin,dispatcher,responder,facility">
-    <div class="flex flex-col gap-3" style="height: calc(100vh - 6.5rem)">
-        <div class="flex flex-wrap items-center gap-4 text-sm">
-            <label><input type="checkbox" checked="@_showInc" @onchange="e => Toggle('i', e)" /> Incidents</label>
-            <label><input type="checkbox" checked="@_showUnits" @onchange="e => Toggle('u', e)" /> Units</label>
-            <label><input type="checkbox" checked="@_showEvac" @onchange="e => Toggle('e', e)" /> Evac centers</label>
-            <span class="text-slate-600">|</span>
-            <select class="@Ui.Input w-36" @bind="_type" @bind:after="Refresh"><option value="">All types</option>@foreach (var t in IncidentTypes.All) { <option value="@t">@t</option> }</select>
-            <select class="@Ui.Input w-40" @bind="_status" @bind:after="Refresh"><option value="">All open statuses</option>@foreach (var s in IncidentStatuses.Open) { <option value="@s">@Ui.Pretty(s)</option> }</select>
-            @if (_error != null) { <span class="text-red-400">@_error</span> }
+    <div class="flex flex-col gap-3 min-h-[calc(100vh-8rem)] lg:h-[calc(100vh-7.5rem)]">
+        <div class="cg-panel px-4 py-3 flex flex-wrap items-center gap-3 text-xs">
+            <div class="flex items-center gap-3 text-[#F8F5FF] font-medium">
+                <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="accent-[#F31B82]" checked="@_showInc" @onchange="e => Toggle('i', e)" /> Incidents</label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="accent-[#48C8ED]" checked="@_showUnits" @onchange="e => Toggle('u', e)" /> Units</label>
+                <label class="inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" class="accent-[#4BD6A0]" checked="@_showEvac" @onchange="e => Toggle('e', e)" /> Evac centers</label>
+            </div>
+            <span class="hidden sm:inline text-[#30243F]">|</span>
+            <div class="flex flex-wrap items-center gap-2">
+                <select aria-label="Filter by hazard type" class="@Ui.Select !w-36 !min-h-0 !py-1.5 text-xs" @bind="_type" @bind:after="Refresh">
+                    <option value="">All types</option>
+                    @foreach (var t in IncidentTypes.All) { <option value="@t">@Ui.Title(t)</option> }
+                </select>
+                <select aria-label="Filter by status" class="@Ui.Select !w-40 !min-h-0 !py-1.5 text-xs" @bind="_status" @bind:after="Refresh">
+                    <option value="">All open statuses</option>
+                    @foreach (var s in IncidentStatuses.Open) { <option value="@s">@Ui.Title(s)</option> }
+                </select>
+                <select aria-label="Filter by priority" class="@Ui.Select !w-36 !min-h-0 !py-1.5 text-xs" @bind="_priority" @bind:after="Refresh">
+                    <option value="">All priorities</option>
+                    @foreach (var p in Priorities.All) { <option value="@p">@Ui.Title(p)</option> }
+                </select>
+            </div>
+            <span class="ml-auto inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider @(_rtStatus == "connected" ? "border-[#245A48] bg-[#102B25] text-[#4BD6A0]" : "border-[#65502B] bg-[#332714] text-[#FFE14A]")">
+                <span class="h-2 w-2 rounded-full @(_rtStatus == "connected" ? "bg-[#4BD6A0]" : "bg-[#FFE14A]")"></span>
+                @(_rtStatus == "connected" ? "Live" : "Syncing")
+            </span>
+            @if (_error != null) { <span class="text-[#F04450] font-medium">@_error</span> }
         </div>
-        <div class="flex flex-1 gap-3 min-h-0">
-            <div class="relative flex-1 min-h-0">
-                <div id="main-map" class="absolute inset-0 rounded-md border border-slate-700"></div>
+
+        <div class="flex flex-col lg:flex-row flex-1 gap-3.5 min-h-0">
+            <div class="relative flex-1 min-h-[420px] lg:min-h-0 rounded-[13px] border border-[#30243F] overflow-hidden">
+                <div id="main-map" class="absolute inset-0"></div>
                 <div class="absolute bottom-3 left-3 z-[500]"><MapLegend /></div>
             </div>
-            <div class="w-72 overflow-y-auto @Ui.Card">
+            <div class="w-full lg:w-80 overflow-y-auto @Ui.Card">
                 <IncidentSidePanel Incidents="_panel" OnSelect="Select" />
             </div>
         </div>
@@ -30,7 +50,7 @@
 
 @code {
     private bool _showInc = true, _showUnits = true, _showEvac = true, _ready;
-    private string _type = "", _status = "";
+    private string _type = "", _status = "", _priority = "", _rtStatus = "connecting";
     private string? _error;
     private List<Incident> _panel = new();
     private DotNetObjectReference<Pages.Map>? _ref;
@@ -42,16 +62,24 @@
         await MapSvc.InitAsync("main-map", _ref, allowDetails: true);
         _ready = true;
         Ticker.Tick += OnTick;
+        Realtime.TableChanged += OnRealtimeChange;
+        Realtime.StatusChanged += OnRealtimeStatus;
         await Refresh();
+        await Realtime.SubscribeAsync("incidents", "units", "dispatches", "evac_centers");
     }
+
+    private bool Matches(Incident i) =>
+        (_type == "" || i.Type == _type)
+        && (_status == "" || i.Status == _status)
+        && (_priority == "" || i.PriorityLabel == _priority);
 
     private async Task Refresh()
     {
         if (!_ready) return;
         try
         {
-            await MapSvc.RefreshStaffAsync(i => (_type == "" || i.Type == _type) && (_status == "" || i.Status == _status));
-            _panel = MapSvc.Incidents.Where(i => (_type == "" || i.Type == _type) && (_status == "" || i.Status == _status)).ToList();
+            await MapSvc.RefreshStaffAsync(Matches);
+            _panel = MapSvc.Incidents.Where(Matches).ToList();
             _error = null;
         }
         catch (Exception ex) { _error = SupabaseService.Err(ex); }
@@ -59,6 +87,8 @@
     }
 
     private void OnTick() => InvokeAsync(Refresh);
+    private void OnRealtimeChange(string _) => InvokeAsync(Refresh);
+    private void OnRealtimeStatus(string status) => InvokeAsync(() => { _rtStatus = status; StateHasChanged(); });
 
     private async Task Toggle(char which, ChangeEventArgs e)
     {
@@ -86,6 +116,9 @@
     public async ValueTask DisposeAsync()
     {
         Ticker.Tick -= OnTick;
+        Realtime.TableChanged -= OnRealtimeChange;
+        Realtime.StatusChanged -= OnRealtimeStatus;
+        await Realtime.UnsubscribeAsync();
         try { await MapSvc.DestroyAsync(); } catch { }
         _ref?.Dispose();
     }

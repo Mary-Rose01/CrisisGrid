@@ -5,34 +5,83 @@
 @using static Supabase.Postgrest.Constants
 
 <RoleGuard Roles="admin">
-    <h1 class="text-xl font-bold mb-4">Users and roles</h1>
-    @if (_error != null) { <p class="text-red-400 mb-2">@_error</p> }
-    @if (_msg != null) { <p class="text-emerald-400 mb-2">@_msg</p> }
-    <div class="@Ui.Card overflow-x-auto">
-        <table class="w-full">
-            <thead><tr><th class="@Ui.Th">Name</th><th class="@Ui.Th">Role</th><th class="@Ui.Th">Agency</th><th class="@Ui.Th"></th></tr></thead>
-            <tbody>
-            @foreach (var r in _rows)
-            {
-                <tr class="border-t border-slate-800">
-                    <td class="@Ui.Td">@(string.IsNullOrWhiteSpace(r.P.FullName) ? r.P.Id.ToString()[..8] : r.P.FullName)</td>
-                    <td class="@Ui.Td">
-                        <select class="@Ui.Input" @bind="r.Role">
-                            @foreach (var role in Roles.All) { <option value="@role">@role</option> }
-                        </select>
-                    </td>
-                    <td class="@Ui.Td">
-                        <select class="@Ui.Input" @bind="r.AgencyKey">
-                            <option value="">(none)</option>
-                            @foreach (var a in _agencies) { <option value="@a.Id">@a.Name</option> }
-                        </select>
-                    </td>
-                    <td class="@Ui.Td"><button class="@Ui.BtnPrimary" @onclick="() => Save(r)">Save</button></td>
-                </tr>
-            }
-            </tbody>
-        </table>
+    <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+        <div>
+            <div class="cg-micro">Administration / Governance</div>
+            <h1 class="cg-heading mt-1.5">SYSTEM <span class="text-[#F31B82]">CONTROL</span></h1>
+            <p class="text-sm text-[#92899F] mt-1.5 max-w-xl">Manage registered accounts, assign operational roles, and link staff members to their agencies.</p>
+        </div>
     </div>
+
+    @if (_error != null) { <p class="@Ui.AlertErr mb-4" role="alert">@_error</p> }
+    @if (_msg != null) { <p class="@Ui.AlertOk mb-4">@_msg</p> }
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+        <div class="cg-stat" style="--glow: var(--cg-cyan)">
+            <div class="cg-micro">Registered accounts</div>
+            <div class="cg-stat-num text-[#48C8ED]">@_rows.Count</div>
+        </div>
+        <div class="cg-stat" style="--glow: var(--cg-pink)">
+            <div class="cg-micro">Ops &amp; admins</div>
+            <div class="cg-stat-num text-[#F31B82]">@_rows.Count(r => r.P.Role is "admin" or "dispatcher")</div>
+        </div>
+        <div class="cg-stat" style="--glow: var(--cg-violet)">
+            <div class="cg-micro">Field &amp; facility</div>
+            <div class="cg-stat-num text-[#9C4EF5]">@_rows.Count(r => r.P.Role is "responder" or "facility")</div>
+        </div>
+        <div class="cg-stat" style="--glow: var(--cg-green)">
+            <div class="cg-micro">Citizens</div>
+            <div class="cg-stat-num text-[#4BD6A0]">@_rows.Count(r => r.P.Role == "citizen")</div>
+        </div>
+    </div>
+
+    <section class="@Ui.Panel">
+        <div class="@Ui.PanelHead">
+            <h2 class="cg-panel-title">Users &amp; role assignments</h2>
+            <span class="cg-badge cg-badge-neutral">@_rows.Count profiles</span>
+        </div>
+        <div class="cg-table-wrap">
+            <table class="cg-table">
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Role</th>
+                        <th>Agency</th>
+                        <th class="text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var r in _rows)
+                {
+                    <tr>
+                        <td>
+                            <div class="font-bold text-[#F8F5FF]">@(string.IsNullOrWhiteSpace(r.P.FullName) ? r.P.Id.ToString()[..8] : r.P.FullName)</div>
+                            <div class="font-mono text-[10px] text-[#92899F]">@r.P.Id.ToString()[..8]</div>
+                        </td>
+                        <td>
+                            <select aria-label="User role" class="@Ui.Select !min-h-0 !py-1.5 text-xs min-w-[140px]" @bind="r.Role">
+                                @foreach (var role in Roles.All) { <option value="@role">@Ui.Title(role)</option> }
+                            </select>
+                        </td>
+                        <td>
+                            <select aria-label="User agency" class="@Ui.Select !min-h-0 !py-1.5 text-xs min-w-[180px]" @bind="r.AgencyKey">
+                                <option value="">(none)</option>
+                                @foreach (var a in _agencies) { <option value="@a.Id">@a.Name</option> }
+                            </select>
+                        </td>
+                        <td class="text-right whitespace-nowrap">
+                            <button class="@Ui.BtnPrimary" @onclick="() => Save(r)">Save</button>
+                        </td>
+                    </tr>
+                }
+                @if (_rows.Count == 0)
+                {
+                    <tr><td colspan="4" class="text-center text-[#92899F] py-10">No user profiles loaded.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
 </RoleGuard>
 
 @code {

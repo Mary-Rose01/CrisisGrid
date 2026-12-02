@@ -6,65 +6,133 @@
 @implements IDisposable
 
 <RoleGuard Roles="admin,dispatcher,responder,facility">
-    <a href="/incidents" class="text-sm text-sky-400">&larr; Back to queue</a>
-    @if (_error != null) { <p class="text-red-400 my-2">@_error</p> }
+    <div class="mb-4">
+        <a href="/incidents" class="@Ui.BtnSmall">&larr; Back to queue</a>
+    </div>
+
+    @if (_error != null) { <p class="@Ui.AlertErr my-3" role="alert">@_error</p> }
+
     @if (_i == null)
     {
-        <p class="mt-4 text-slate-400">@(_loaded ? "Incident not found." : "Loading…")</p>
+        <div class="@Ui.Card text-sm text-[#92899F] py-10 text-center">@(_loaded ? "Incident not found." : "Loading incident details…")</div>
     }
     else
     {
-        <div class="flex flex-wrap items-center gap-3 mt-2 mb-4">
-            <h1 class="text-2xl font-bold">@_i.Title</h1>
-            <PriorityBadge Label="@_i.PriorityLabel" />
-            <StatusBadge Status="@_i.Status" />
+        <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+            <div>
+                <div class="cg-micro">Incident · @_i.Id.ToString()[..8]</div>
+                <h1 class="cg-heading mt-1.5">@_i.Title</h1>
+                <div class="flex flex-wrap items-center gap-2 mt-2.5">
+                    <PriorityBadge Label="@_i.PriorityLabel" />
+                    <StatusBadge Status="@_i.Status" />
+                    <span class="font-mono text-xs text-[#92899F]">@Ui.Title(_i.Type) · @_i.Barangay · Reported @Ui.When(_i.CreatedAt)</span>
+                </div>
+            </div>
         </div>
-        <div class="grid lg:grid-cols-3 gap-6">
-            <div class="lg:col-span-2 space-y-6">
-                <div class="@Ui.Card space-y-2">
-                    <div class="text-sm text-slate-400">@_i.Type · @_i.Barangay · reported @Ui.When(_i.CreatedAt)</div>
-                    <p>@(_i.Description ?? "No description.")</p>
-                    <div class="text-sm text-slate-400">Location: @_i.Lat.ToString("F5"), @_i.Lng.ToString("F5") · Affected: @_i.AffectedCount · Severity: @_i.Severity/5</div>
-                </div>
 
-                <div class="@Ui.Card">
-                    <h2 class="font-semibold mb-2">Priority score: @_i.PriorityScore</h2>
-                    <div class="flex flex-wrap gap-2 text-xs">
-                        @foreach (var (label, pts) in Factors())
-                        {
-                            <span class="rounded-full bg-slate-800 border border-slate-700 px-3 py-1">@label <b class="text-sky-400">+@pts</b></span>
-                        }
+        <div class="grid lg:grid-cols-3 gap-5">
+            <div class="lg:col-span-2 space-y-5">
+                <section class="@Ui.Panel">
+                    <div class="@Ui.PanelHead">
+                        <h2 class="cg-panel-title">Incident report</h2>
+                        <span class="cg-micro">Severity @_i.Severity / 5</span>
                     </div>
-                    <p class="text-xs text-slate-500 mt-2">Computed in Postgres by the compute_priority trigger. Chips are an explanation only.</p>
-                </div>
+                    <div class="@Ui.PanelBody space-y-4">
+                        <p class="text-sm leading-relaxed text-[#F8F5FF]">@(_i.Description ?? "No description provided.")</p>
+                        <div class="grid sm:grid-cols-3 gap-3 pt-2 border-t border-[#251B34]">
+                            <div class="rounded-[10px] bg-[#171027] border border-[#30243F] p-3">
+                                <div class="cg-micro">Coordinates</div>
+                                <div class="font-mono text-xs text-[#48C8ED] mt-1">@_i.Lat.ToString("F5"), @_i.Lng.ToString("F5")</div>
+                            </div>
+                            <div class="rounded-[10px] bg-[#171027] border border-[#30243F] p-3">
+                                <div class="cg-micro">People affected</div>
+                                <div class="text-lg font-black text-[#F8F5FF] mt-0.5">@_i.AffectedCount</div>
+                            </div>
+                            <div class="rounded-[10px] bg-[#171027] border border-[#30243F] p-3">
+                                <div class="cg-micro">Barangay</div>
+                                <div class="text-sm font-bold text-[#F8F5FF] mt-1">@(string.IsNullOrWhiteSpace(_i.Barangay) ? "Unspecified" : _i.Barangay)</div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="@Ui.Panel">
+                    <div class="@Ui.PanelHead">
+                        <div>
+                            <div class="cg-micro">Triage intelligence</div>
+                            <h2 class="cg-panel-title mt-0.5">Priority score breakdown</h2>
+                        </div>
+                        <span class="font-mono text-lg font-black text-[#F31B82]">@_i.PriorityScore pts</span>
+                    </div>
+                    <div class="@Ui.PanelBody">
+                        <div class="flex flex-wrap gap-2">
+                            @foreach (var (label, pts) in _factors)
+                            {
+                                <span class="inline-flex items-center gap-1.5 rounded-full bg-[#171027] border border-[#30243F] px-3 py-1 text-xs text-[#F8F5FF]">
+                                    <span>@label</span>
+                                    <b class="font-mono text-[#48C8ED]">+@pts</b>
+                                </span>
+                            }
+                            @if (_factors.Count == 0)
+                            {
+                                <span class="text-xs text-[#92899F]">No score breakdown factors available.</span>
+                            }
+                        </div>
+                        <p class="font-mono text-[10px] text-[#92899F] mt-3">Computed in Postgres from <code>scoring_weights</code> via <code>compute_priority</code> and <code>explain_priority</code>.</p>
+                    </div>
+                </section>
 
                 @if (Roles.IsOps(Auth.Role))
                 {
-                    <div class="@Ui.Card">
-                        <h2 class="font-semibold mb-2">Actions</h2>
-                        <div class="flex flex-wrap gap-2">
-                            <button class="@Ui.BtnPrimary" disabled="@(_i.Status != "reported")" @onclick='() => Set("verified")'>Verify</button>
-                            <button class="@Ui.BtnDanger" disabled="@(_i.Status is "resolved" or "rejected")" @onclick='() => Set("rejected")'>Reject</button>
-                            <button class="@Ui.BtnOk" disabled="@(_i.Status is "resolved" or "rejected")" @onclick='() => Set("resolved")'>Mark resolved</button>
+                    <section class="@Ui.Panel">
+                        <div class="@Ui.PanelHead">
+                            <div>
+                                <div class="cg-micro">Workflow controls</div>
+                                <h2 class="cg-panel-title mt-0.5">Status actions</h2>
+                            </div>
                         </div>
-                    </div>
+                        <div class="@Ui.PanelBody flex flex-wrap gap-2.5">
+                            <button class="@Ui.BtnPrimary" disabled="@(_i.Status != "reported")" @onclick='() => Set("verified")'>✓ Verify incident</button>
+                            <button class="@Ui.BtnOk" disabled="@(_i.Status is "resolved" or "rejected")" @onclick='() => Set("resolved")'>Mark resolved</button>
+                            <button class="@Ui.BtnDanger" disabled="@(_i.Status is "resolved" or "rejected")" @onclick='() => Set("rejected")'>Reject report</button>
+                        </div>
+                    </section>
                     <DispatchPanel IncidentId="_i.Id" IncidentStatus="@_i.Status" OnChanged="Load" />
                 }
             </div>
 
-            <div class="@Ui.Card h-fit">
-                <h2 class="font-semibold mb-3">Timeline</h2>
-                <ol class="space-y-3 border-l border-slate-700 pl-4">
-                    @foreach (var e in _events)
+            <section class="@Ui.Panel h-fit">
+                <div class="@Ui.PanelHead">
+                    <div>
+                        <div class="cg-micro">Audit trail</div>
+                        <h2 class="cg-panel-title mt-0.5">Timeline</h2>
+                    </div>
+                    <span class="cg-badge cg-badge-neutral">@_events.Count</span>
+                </div>
+                <div class="@Ui.PanelBody">
+                    @if (_events.Count == 0)
                     {
-                        <li>
-                            <div class="text-sm font-medium capitalize">@Ui.Pretty(e.Event)</div>
-                            @if (!string.IsNullOrWhiteSpace(e.Note)) { <div class="text-xs text-slate-400">@e.Note</div> }
-                            <div class="text-xs text-slate-500">@Ui.When(e.CreatedAt)</div>
-                        </li>
+                        <p class="text-xs text-[#92899F]">No timeline events recorded.</p>
                     }
-                </ol>
-            </div>
+                    else
+                    {
+                        <ol class="space-y-4 border-l border-[#30243F] pl-4 ml-1">
+                            @foreach (var e in _events)
+                            {
+                                <li class="relative">
+                                    <span class="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#48C8ED] ring-4 ring-[#110C20]"></span>
+                                    <div class="text-xs font-bold capitalize text-[#F8F5FF]">@Ui.Pretty(e.Event)</div>
+                                    @if (!string.IsNullOrWhiteSpace(e.Note))
+                                    {
+                                        <div class="text-xs text-[#B4AABD] mt-0.5">@e.Note</div>
+                                    }
+                                    <div class="font-mono text-[10px] text-[#92899F] mt-1">@Ui.When(e.CreatedAt)</div>
+                                </li>
+                            }
+                        </ol>
+                    }
+                </div>
+            </section>
         </div>
     }
 </RoleGuard>
@@ -73,6 +141,7 @@
     [Parameter] public Guid Id { get; set; }
     private Incident? _i;
     private List<IncidentEvent> _events = new();
+    private List<(string Label, int Points)> _factors = new();
     private string? _error;
     private bool _loaded;
 
@@ -84,7 +153,17 @@
         try
         {
             _i = await Incidents.GetByIdAsync(Id);
-            _events = _i == null ? new() : await Incidents.GetEventsAsync(Id);
+            if (_i == null)
+            {
+                _events = new();
+                _factors = new();
+            }
+            else
+            {
+                _events = await Incidents.GetEventsAsync(Id);
+                try { _factors = await Incidents.ExplainPriorityAsync(Id); }
+                catch { _factors = new(); }
+            }
             _error = null;
         }
         catch (Exception ex) { _error = SupabaseService.Err(ex); }
@@ -95,16 +174,6 @@
     {
         try { await Incidents.SetStatusAsync(Id, status); await Load(); }
         catch (Exception ex) { _error = SupabaseService.Err(ex); }
-    }
-
-    private IEnumerable<(string, int)> Factors()
-    {
-        var i = _i!;
-        yield return ("Severity", i.Severity * 12);
-        yield return ("Affected", Math.Min(i.AffectedCount / 5, 25));
-        if (i.HasVulnerable) yield return ("Vulnerable", 10);
-        yield return ("Type: " + i.Type, i.Type switch { "earthquake" or "fire" => 8, "landslide" => 6, "flood" or "typhoon" => 5, "medical" => 4, _ => 0 });
-        yield return ("Verification", Math.Min(i.VerificationScore * 2, 10));
     }
 
     private void OnTick() => InvokeAsync(async () => { await Load(); StateHasChanged(); });

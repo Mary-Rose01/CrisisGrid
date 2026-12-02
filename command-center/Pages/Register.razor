@@ -4,16 +4,41 @@
 @inject AuthService Auth
 @inject NavigationManager Nav
 
-<div class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-sm @Ui.Card space-y-4">
-        <h1 class="text-xl font-bold text-sky-400">Create citizen account</h1>
-        <div><label class="@Ui.Label">Full name</label><input class="@Ui.Input" @bind="_name" /></div>
-        <div><label class="@Ui.Label">Email</label><input class="@Ui.Input" type="email" @bind="_email" /></div>
-        <div><label class="@Ui.Label">Password (min 6)</label><input class="@Ui.Input" type="password" @bind="_password" /></div>
-        @if (_error != null) { <p class="text-sm text-red-400">@_error</p> }
-        @if (_info != null) { <p class="text-sm text-emerald-400">@_info</p> }
-        <button class="@Ui.BtnPrimary w-full" disabled="@_busy" @onclick="DoRegister">Register</button>
-        <p class="text-sm text-slate-400">Already registered? <a class="text-sky-400 underline" href="/login">Sign in</a></p>
+<div class="min-h-[100dvh] cg-auth-canvas flex items-center justify-center p-4">
+    <div class="w-full max-w-md space-y-5">
+        <div class="text-center">
+            <div class="inline-flex items-center gap-2 text-2xl font-black tracking-[-0.04em] text-[#F8F5FF]">
+                <span class="w-8 h-8 rounded-[9px] bg-[#F31B82] text-[#16091A] grid place-items-center font-black text-base">C</span>
+                <span>CRISIS<span class="text-[#F31B82]">GRID</span></span>
+            </div>
+        </div>
+
+        <section class="cg-panel p-6 space-y-4">
+            <div>
+                <div class="cg-micro">Community enrollment</div>
+                <h1 class="text-xl font-black tracking-tight text-[#F8F5FF] mt-1">Create citizen <span class="text-[#48C8ED]">account</span></h1>
+                <p class="text-xs text-[#92899F] mt-1">Submit geo-tagged disaster reports and track response status.</p>
+            </div>
+            <div>
+                <label for="reg-name" class="@Ui.Label">Full name</label>
+                <input id="reg-name" class="@Ui.Input" autocomplete="name" placeholder="Juan Dela Cruz" @bind="_name" />
+            </div>
+            <div>
+                <label for="reg-email" class="@Ui.Label">Email</label>
+                <input id="reg-email" class="@Ui.Input" type="email" autocomplete="email" placeholder="you@example.com" @bind="_email" />
+            </div>
+            <div>
+                <label for="reg-pass" class="@Ui.Label">Password (min 6 characters)</label>
+                <input id="reg-pass" class="@Ui.Input" type="password" autocomplete="new-password" placeholder="••••••••" @bind="_password" />
+            </div>
+            @if (_error != null) { <p class="@Ui.AlertErr" role="alert">@_error</p> }
+            @if (_info != null) { <p class="@Ui.AlertOk">@_info</p> }
+            <div class="space-y-2.5 pt-1">
+                <button type="button" class="@Ui.BtnPrimary w-full py-2.5 text-sm" disabled="@_busy" @onclick="DoRegister">@(_busy ? "Creating account…" : "Register")</button>
+                <a href="/login" class="@Ui.BtnGhost w-full py-2">Back to Sign in</a>
+                <a href="/public-map" class="@Ui.BtnCyan w-full py-2">Open Public Advisory Map</a>
+            </div>
+        </section>
     </div>
 </div>
 

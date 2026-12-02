@@ -6,27 +6,113 @@
 @implements IDisposable
 
 <RoleGuard Roles="admin,dispatcher">
-    <h1 class="text-xl font-bold mb-4">Dashboard</h1>
-    @if (_error != null) { <p class="text-red-400 mb-2">@_error</p> }
-    <div class="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+    <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+        <div>
+            <div class="cg-micro">Operations / Command view</div>
+            <h1 class="cg-heading mt-1.5">CRISIS <span class="text-[#F31B82]">OVERVIEW</span></h1>
+            <p class="text-sm text-[#92899F] mt-1.5 max-w-xl">Shared operating picture of active incident volume, priority distribution, and critical alerts requiring immediate dispatch.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <a href="/map" class="@Ui.BtnGhost">⌖ Live map</a>
+            <a href="/report" class="@Ui.BtnPrimary">＋ Report incident</a>
+        </div>
+    </div>
+
+    @if (_error != null) { <p class="@Ui.AlertErr mb-4" role="alert">@_error</p> }
+
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
+        <div class="cg-stat" style="--glow: var(--cg-pink)">
+            <div class="cg-micro">Open incidents</div>
+            <div class="cg-stat-num text-[#F31B82]">@_stats.Sum(s => s.Total)</div>
+            <div class="text-[11px] text-[#92899F] mt-1">All active statuses</div>
+        </div>
         @foreach (var p in Priorities.All)
         {
-            <div class="@Ui.Card"><div class="text-xs uppercase text-slate-400">@p</div><div class="text-3xl font-bold">@Count(p)</div></div>
+            var (glow, textCls) = PriorityStyle(p);
+            <div class="cg-stat" style="--glow: @glow">
+                <div class="cg-micro">@p priority</div>
+                <div class="cg-stat-num @textCls">@Count(p)</div>
+                <div class="text-[11px] text-[#92899F] mt-1">Active queue</div>
+            </div>
         }
-        <div class="@Ui.Card"><div class="text-xs uppercase text-slate-400">Open incidents</div><div class="text-3xl font-bold">@_stats.Sum(s => s.Total)</div></div>
     </div>
-    <div class="@Ui.Card">
-        <h2 class="font-semibold mb-3">Top 5 critical</h2>
-        @if (_top.Count == 0) { <p class="text-sm text-slate-500">No critical incidents.</p> }
-        @foreach (var i in _top)
-        {
-            <button class="w-full text-left flex items-center gap-3 rounded-md hover:bg-slate-800 p-2" @onclick="() => Open(i.Id)">
-                <PriorityBadge Label="@i.PriorityLabel" />
-                <span class="flex-1 font-medium">@i.Title</span>
-                <span class="text-xs text-slate-400">@i.Barangay</span>
-                <StatusBadge Status="@i.Status" />
-            </button>
-        }
+
+    <div class="grid lg:grid-cols-3 gap-4">
+        <section class="@Ui.Panel lg:col-span-2">
+            <div class="@Ui.PanelHead">
+                <div>
+                    <div class="cg-micro">Immediate attention</div>
+                    <h2 class="cg-panel-title mt-0.5">Top 5 critical incidents</h2>
+                </div>
+                <a href="/incidents" class="@Ui.BtnSmall">View full queue →</a>
+            </div>
+            <div class="@Ui.PanelBody">
+                @if (_top.Count == 0)
+                {
+                    <div class="py-10 text-center text-sm text-[#92899F]">No critical incidents right now.</div>
+                }
+                else
+                {
+                    <div class="divide-y divide-[#251B34]">
+                        @foreach (var i in _top)
+                        {
+                            <button type="button" class="w-full text-left flex flex-wrap sm:flex-nowrap items-center gap-3 py-3.5 px-2.5 -mx-2.5 rounded-[10px] hover:bg-[#1A122C] transition-colors cursor-pointer border-l-2 border-l-[#F04450]" @onclick="() => Open(i.Id)">
+                                <PriorityBadge Label="@i.PriorityLabel" />
+                                <div class="min-w-0 flex-1">
+                                    <div class="text-sm font-bold text-[#F8F5FF] truncate">@i.Title</div>
+                                    <div class="text-xs text-[#92899F] mt-0.5">
+                                        <span class="font-mono">@i.Id.ToString()[..8]</span> · @Ui.Title(i.Type)@(string.IsNullOrWhiteSpace(i.Barangay) ? "" : $" · {i.Barangay}") · @Ui.Ago(i.CreatedAt)
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <StatusBadge Status="@i.Status" />
+                                    <span class="text-xs text-[#48C8ED] font-semibold">Inspect →</span>
+                                </div>
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="@Ui.Panel h-fit">
+            <div class="@Ui.PanelHead">
+                <div>
+                    <div class="cg-micro">Quick navigation</div>
+                    <h2 class="cg-panel-title mt-0.5">Operational modules</h2>
+                </div>
+            </div>
+            <div class="@Ui.PanelBody space-y-2.5">
+                <a href="/incidents" class="flex items-center justify-between rounded-[10px] bg-[#171027] hover:bg-[#221638] border border-[#30243F] p-3 transition-colors">
+                    <div>
+                        <div class="text-xs font-bold text-[#F8F5FF]">Incident Queue</div>
+                        <div class="text-[11px] text-[#92899F]">Verify, triage, and resolve reports</div>
+                    </div>
+                    <span class="text-[#F31B82] font-bold">→</span>
+                </a>
+                <a href="/units" class="flex items-center justify-between rounded-[10px] bg-[#171027] hover:bg-[#221638] border border-[#30243F] p-3 transition-colors">
+                    <div>
+                        <div class="text-xs font-bold text-[#F8F5FF]">Units &amp; Dispatch</div>
+                        <div class="text-[11px] text-[#92899F]">Manage response teams and availability</div>
+                    </div>
+                    <span class="text-[#48C8ED] font-bold">→</span>
+                </a>
+                <a href="/evac" class="flex items-center justify-between rounded-[10px] bg-[#171027] hover:bg-[#221638] border border-[#30243F] p-3 transition-colors">
+                    <div>
+                        <div class="text-xs font-bold text-[#F8F5FF]">Evacuation Centers</div>
+                        <div class="text-[11px] text-[#92899F]">Track occupancy and shelter needs</div>
+                    </div>
+                    <span class="text-[#9C4EF5] font-bold">→</span>
+                </a>
+                <a href="/analytics" class="flex items-center justify-between rounded-[10px] bg-[#171027] hover:bg-[#221638] border border-[#30243F] p-3 transition-colors">
+                    <div>
+                        <div class="text-xs font-bold text-[#F8F5FF]">Analytics &amp; Simulation</div>
+                        <div class="text-[11px] text-[#92899F]">Operational metrics and surge tests</div>
+                    </div>
+                    <span class="text-[#FFE14A] font-bold">→</span>
+                </a>
+            </div>
+        </section>
     </div>
 </RoleGuard>
 
@@ -35,6 +121,14 @@
     private List<Incident> _top = new();
     private string? _error;
     private void Open(Guid id) => Nav.NavigateTo("/incidents/" + id);
+
+    private static (string Glow, string TextCls) PriorityStyle(string p) => p switch
+    {
+        "critical" => ("var(--cg-red)", "text-[#F04450]"),
+        "high" => ("var(--cg-yellow)", "text-[#FFE14A]"),
+        "medium" => ("var(--cg-cyan)", "text-[#48C8ED]"),
+        _ => ("var(--cg-green)", "text-[#4BD6A0]")
+    };
 
     protected override async Task OnInitializedAsync()
     {

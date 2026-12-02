@@ -5,62 +5,148 @@
 @implements IDisposable
 
 <RoleGuard Roles="admin,dispatcher">
-    <div class="flex items-center justify-between mb-4">
-        <h1 class="text-xl font-bold">Units</h1>
-        <div class="flex gap-3">
-            <select class="@Ui.Input w-40" @bind="_filter" @bind:after="Load">
+    <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+        <div>
+            <div class="cg-micro">Operations / Resource allocation</div>
+            <h1 class="cg-heading mt-1.5">DISPATCH <span class="text-[#48C8ED]">UNITS</span></h1>
+            <p class="text-sm text-[#92899F] mt-1.5 max-w-xl">Monitor response unit readiness, capabilities, and field assignments across agencies.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+            <select aria-label="Filter by status" class="@Ui.Select !w-40 !min-h-0 !py-2 text-xs" @bind="_filter" @bind:after="Load">
                 <option value="">All statuses</option>
-                <option value="available">available</option><option value="dispatched">dispatched</option><option value="offline">offline</option>
+                <option value="available">Available</option>
+                <option value="dispatched">Dispatched</option>
+                <option value="offline">Offline</option>
             </select>
-            <button class="@Ui.BtnPrimary" @onclick="NewUnit">Add unit</button>
+            <button class="@Ui.BtnPrimary" @onclick="NewUnit">＋ Add unit</button>
         </div>
     </div>
-    @if (_error != null) { <p class="text-red-400 mb-2">@_error</p> }
+
+    @if (_error != null) { <p class="@Ui.AlertErr mb-4" role="alert">@_error</p> }
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
+        <div class="cg-stat" style="--glow: var(--cg-cyan)">
+            <div class="cg-micro">Total units</div>
+            <div class="cg-stat-num text-[#48C8ED]">@_units.Count</div>
+        </div>
+        <div class="cg-stat" style="--glow: var(--cg-green)">
+            <div class="cg-micro">Available</div>
+            <div class="cg-stat-num text-[#4BD6A0]">@_units.Count(u => u.Status == "available")</div>
+        </div>
+        <div class="cg-stat" style="--glow: var(--cg-violet)">
+            <div class="cg-micro">Dispatched</div>
+            <div class="cg-stat-num text-[#9C4EF5]">@_units.Count(u => u.Status == "dispatched")</div>
+        </div>
+        <div class="cg-stat" style="--glow: var(--cg-red)">
+            <div class="cg-micro">Offline</div>
+            <div class="cg-stat-num text-[#F04450]">@_units.Count(u => u.Status == "offline")</div>
+        </div>
+    </div>
+
+    <section class="@Ui.Panel">
+        <div class="@Ui.PanelHead">
+            <h2 class="cg-panel-title">Response fleet</h2>
+            <span class="cg-micro">@_units.Count(u => u.Status == "available") available</span>
+        </div>
+        <div class="cg-table-wrap">
+            <table class="cg-table">
+                <thead>
+                    <tr>
+                        <th>Unit</th>
+                        <th>Agency</th>
+                        <th>Status</th>
+                        <th>Capabilities</th>
+                        <th>Coordinates</th>
+                        <th class="text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var u in _units)
+                {
+                    <tr>
+                        <td class="font-bold text-[#F8F5FF] whitespace-nowrap">@u.Name</td>
+                        <td class="text-[#B4AABD] whitespace-nowrap">@(_agencies.FirstOrDefault(a => a.Id == u.AgencyId)?.Name ?? "—")</td>
+                        <td class="whitespace-nowrap"><StatusBadge Status="@u.Status" /></td>
+                        <td>
+                            <div class="flex flex-wrap gap-1">
+                                @foreach (var c in u.Capability)
+                                {
+                                    <span class="cg-badge cg-badge-neutral">@Ui.Title(c)</span>
+                                }
+                            </div>
+                        </td>
+                        <td class="font-mono text-xs text-[#92899F] whitespace-nowrap">@u.Lat.ToString("F4"), @u.Lng.ToString("F4")</td>
+                        <td class="text-right whitespace-nowrap"><button class="@Ui.BtnSmall" @onclick="() => Edit(u)">Edit</button></td>
+                    </tr>
+                }
+                @if (_units.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center text-[#92899F] py-10">No units match this filter.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
 
     @if (_edit != null)
     {
-        <div class="@Ui.Card mb-4 grid md:grid-cols-2 gap-3">
-            <div><label class="@Ui.Label">Name</label><input class="@Ui.Input" @bind="_edit.Name" /></div>
-            <div><label class="@Ui.Label">Agency</label>
-                <select class="@Ui.Input" @bind="_edit.AgencyId">@foreach (var a in _agencies) { <option value="@a.Id">@a.Name</option> }</select></div>
-            <div><label class="@Ui.Label">Latitude</label><input type="number" step="any" class="@Ui.Input" @bind="_edit.Lat" /></div>
-            <div><label class="@Ui.Label">Longitude</label><input type="number" step="any" class="@Ui.Input" @bind="_edit.Lng" /></div>
-            <div><label class="@Ui.Label">Linked responder</label>
-                <select class="@Ui.Input" @bind="_responderKey"><option value="">(none)</option>@foreach (var r in _responders) { <option value="@r.Id">@(r.FullName ?? r.Id.ToString()[..8])</option> }</select></div>
-            <div>
-                <label class="@Ui.Label">Capabilities</label>
-                <div class="flex flex-wrap gap-3 text-sm">
-                    @foreach (var t in IncidentTypes.All)
-                    {
-                        <label><input type="checkbox" checked="@_edit.Capability.Contains(t)" @onchange="e => ToggleCap(t, e)" /> @t</label>
-                    }
+        <div class="cg-modal-backdrop" @onclick="() => _edit = null">
+            <div class="cg-modal-box space-y-4" @onclick:stopPropagation="true">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <div class="cg-micro">Fleet configuration</div>
+                        <h2 class="text-lg font-black text-[#F8F5FF] mt-1">@(_edit.Id == Guid.Empty ? "Add response unit" : $"Edit {_edit.Name}")</h2>
+                    </div>
+                    <button type="button" class="text-[#92899F] hover:text-[#F8F5FF] text-xl leading-none px-1 cursor-pointer" aria-label="Close" @onclick="() => _edit = null">×</button>
                 </div>
-            </div>
-            <div class="md:col-span-2 flex gap-2">
-                <button class="@Ui.BtnPrimary" @onclick="Save">Save</button>
-                <button class="@Ui.BtnGhost" @onclick="() => _edit = null">Cancel</button>
+
+                <div class="grid sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="unit-name" class="@Ui.Label">Name</label>
+                        <input id="unit-name" class="@Ui.Input" @bind="_edit.Name" placeholder="e.g. Rescue Team 04" />
+                    </div>
+                    <div>
+                        <label for="unit-agency" class="@Ui.Label">Agency</label>
+                        <select id="unit-agency" class="@Ui.Select" @bind="_edit.AgencyId">
+                            @foreach (var a in _agencies) { <option value="@a.Id">@a.Name</option> }
+                        </select>
+                    </div>
+                    <div>
+                        <label for="unit-lat" class="@Ui.Label">Latitude</label>
+                        <input id="unit-lat" type="number" step="any" class="@Ui.Input" @bind="_edit.Lat" />
+                    </div>
+                    <div>
+                        <label for="unit-lng" class="@Ui.Label">Longitude</label>
+                        <input id="unit-lng" type="number" step="any" class="@Ui.Input" @bind="_edit.Lng" />
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label for="unit-resp" class="@Ui.Label">Linked responder</label>
+                        <select id="unit-resp" class="@Ui.Select" @bind="_responderKey">
+                            <option value="">(none)</option>
+                            @foreach (var r in _responders) { <option value="@r.Id">@(r.FullName ?? r.Id.ToString()[..8])</option> }
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="@Ui.Label">Capabilities</label>
+                        <div class="flex flex-wrap gap-3 text-xs text-[#F8F5FF] rounded-[9px] bg-[#0D0818] border border-[#30243F] p-3">
+                            @foreach (var t in IncidentTypes.All)
+                            {
+                                <label class="inline-flex items-center gap-1.5 cursor-pointer">
+                                    <input type="checkbox" class="accent-[#48C8ED]" checked="@_edit.Capability.Contains(t)" @onchange="e => ToggleCap(t, e)" />
+                                    @Ui.Title(t)
+                                </label>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-[#251B34]">
+                    <button type="button" class="@Ui.BtnGhost" @onclick="() => _edit = null">Cancel</button>
+                    <button type="button" class="@Ui.BtnPrimary" @onclick="Save">Save unit</button>
+                </div>
             </div>
         </div>
     }
-
-    <div class="@Ui.Card overflow-x-auto">
-        <table class="w-full">
-            <thead><tr><th class="@Ui.Th">Name</th><th class="@Ui.Th">Agency</th><th class="@Ui.Th">Status</th><th class="@Ui.Th">Capability</th><th class="@Ui.Th">Location</th><th class="@Ui.Th"></th></tr></thead>
-            <tbody>
-            @foreach (var u in _units)
-            {
-                <tr class="border-t border-slate-800">
-                    <td class="@Ui.Td font-medium">@u.Name</td>
-                    <td class="@Ui.Td">@(_agencies.FirstOrDefault(a => a.Id == u.AgencyId)?.Name)</td>
-                    <td class="@Ui.Td"><StatusBadge Status="@u.Status" /></td>
-                    <td class="@Ui.Td">@foreach (var c in u.Capability) { <span class="mr-1 rounded bg-slate-800 border border-slate-700 px-2 py-0.5 text-xs">@c</span> }</td>
-                    <td class="@Ui.Td text-slate-400">@u.Lat.ToString("F4"), @u.Lng.ToString("F4")</td>
-                    <td class="@Ui.Td"><button class="@Ui.BtnGhost" @onclick="() => Edit(u)">Edit</button></td>
-                </tr>
-            }
-            </tbody>
-        </table>
-    </div>
 </RoleGuard>
 
 @code {

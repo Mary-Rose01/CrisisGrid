@@ -2,55 +2,79 @@
 @inject LiveTicker Ticker
 @implements IDisposable
 
-<div class="@Ui.Card space-y-4">
-    <div class="flex items-center justify-between">
-        <h2 class="font-semibold">Dispatch</h2>
+<section class="@Ui.Panel">
+    <div class="@Ui.PanelHead">
+        <div>
+            <div class="cg-micro">Resource allocation</div>
+            <h2 class="cg-panel-title mt-0.5">Dispatch &amp; Units</h2>
+        </div>
         <button class="@Ui.BtnPrimary" disabled="@(_busy || IncidentStatus is "resolved" or "rejected")" @onclick="Suggest">Suggest units</button>
     </div>
-    @if (_error != null) { <p class="text-sm text-red-400">@_error</p> }
 
-    @if (_suggestions != null)
-    {
-        <div class="overflow-x-auto">
-            <table class="w-full">
-                <thead><tr><th class="@Ui.Th">Unit</th><th class="@Ui.Th">Agency</th><th class="@Ui.Th">Distance</th><th class="@Ui.Th">Capability</th><th class="@Ui.Th"></th></tr></thead>
-                <tbody>
-                @foreach (var s in _suggestions)
-                {
-                    <tr class="border-t border-slate-800">
-                        <td class="@Ui.Td font-medium">@s.UnitName</td>
-                        <td class="@Ui.Td">@s.AgencyName</td>
-                        <td class="@Ui.Td">@s.DistanceKm km</td>
-                        <td class="@Ui.Td">
-                            @if (s.CapabilityMatch) { <span class="rounded bg-emerald-700 px-2 py-0.5 text-xs">Match</span> }
-                            else { <span class="rounded bg-slate-700 px-2 py-0.5 text-xs">No match</span> }
-                        </td>
-                        <td class="@Ui.Td"><button class="@Ui.BtnOk" disabled="@_busy" @onclick="() => Assign(s)">Assign</button></td>
-                    </tr>
-                }
-                @if (_suggestions.Count == 0) { <tr><td colspan="5" class="@Ui.Td text-slate-500">No available units.</td></tr> }
-                </tbody>
-            </table>
-        </div>
-    }
+    <div class="@Ui.PanelBody space-y-4">
+        @if (_error != null) { <p class="@Ui.AlertErr">@_error</p> }
 
-    <div>
-        <h3 class="text-sm font-semibold text-slate-300 mb-2">Dispatches</h3>
-        @if (_dispatches.Count == 0) { <p class="text-sm text-slate-500">No dispatches yet.</p> }
-        @foreach (var d in _dispatches)
+        @if (_suggestions != null)
         {
-            <div class="flex items-center gap-3 py-1">
-                <span class="font-medium text-sm">@(_unitNames.GetValueOrDefault(d.UnitId, d.UnitId.ToString()[..8]))</span>
-                <StatusBadge Status="@d.Status" />
-                <span class="text-xs text-slate-500">@Ui.When(d.CreatedAt)</span>
-                @if (d.Status is "confirmed" or "en_route" or "on_scene")
-                {
-                    <button class="@Ui.BtnGhost ml-auto" @onclick='() => Advance(d, "cancelled")'>Cancel</button>
-                }
+            <div class="rounded-[10px] border border-[#30243F] overflow-hidden">
+                <div class="cg-table-wrap">
+                    <table class="cg-table">
+                        <thead>
+                            <tr>
+                                <th>Unit</th>
+                                <th>Agency</th>
+                                <th>Distance</th>
+                                <th>Capability</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var s in _suggestions)
+                        {
+                            <tr>
+                                <td class="font-bold text-[#F8F5FF]">@s.UnitName</td>
+                                <td class="text-[#B4AABD]">@s.AgencyName</td>
+                                <td class="font-mono text-[#48C8ED]">@s.DistanceKm km</td>
+                                <td>
+                                    @if (s.CapabilityMatch) { <span class="cg-badge cg-badge-low">Match</span> }
+                                    else { <span class="cg-badge cg-badge-neutral">No match</span> }
+                                </td>
+                                <td class="text-right"><button class="@Ui.BtnOk" disabled="@_busy" @onclick="() => Assign(s)">Assign</button></td>
+                            </tr>
+                        }
+                        @if (_suggestions.Count == 0)
+                        {
+                            <tr><td colspan="5" class="text-center text-[#92899F] py-5">No available units.</td></tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
             </div>
         }
+
+        <div>
+            <div class="cg-micro mb-2.5">Active &amp; historical dispatches</div>
+            @if (_dispatches.Count == 0)
+            {
+                <p class="text-xs text-[#92899F] py-2">No dispatches yet.</p>
+            }
+            <div class="divide-y divide-[#251B34]">
+                @foreach (var d in _dispatches)
+                {
+                    <div class="flex flex-wrap items-center gap-3 py-2.5">
+                        <span class="font-bold text-sm text-[#F8F5FF]">@(_unitNames.GetValueOrDefault(d.UnitId, d.UnitId.ToString()[..8]))</span>
+                        <StatusBadge Status="@d.Status" />
+                        <span class="font-mono text-[11px] text-[#92899F]">@Ui.When(d.CreatedAt)</span>
+                        @if (d.Status is "confirmed" or "en_route" or "on_scene")
+                        {
+                            <button class="@Ui.BtnSmall ml-auto" @onclick='() => Advance(d, "cancelled")'>Cancel</button>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
     </div>
-</div>
+</section>
 
 @code {
     [Parameter] public Guid IncidentId { get; set; }

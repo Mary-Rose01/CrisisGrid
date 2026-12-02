@@ -1,42 +1,100 @@
 @page "/report"
 @attribute [Authorize]
 @inject IncidentService Incidents
+@inject LocalizationService Loc
+@implements IDisposable
 
 <RoleGuard>
-    <h1 class="text-xl font-bold mb-4">Report an incident</h1>
+    <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+        <div>
+            <div class="cg-micro">Community / Incident intake</div>
+            <h1 class="cg-heading mt-1.5">@Loc.T("report.heading")</h1>
+            <p class="text-sm text-[#92899F] mt-1.5 max-w-xl">Provide the hazard type, estimated severity, and exact map pin so dispatchers can triage and respond rapidly.</p>
+        </div>
+        <a href="/my-reports" class="@Ui.BtnGhost">@Loc.T("report.my_reports")</a>
+    </div>
+
     @if (_created != null)
     {
-        <div class="@Ui.Card border-emerald-700 mb-4 space-y-2">
-            <p class="text-emerald-400 font-semibold">Report submitted. Thank you.</p>
-            <p>Computed priority: <PriorityBadge Label="@_created.PriorityLabel" /> <span class="text-slate-400">(score @_created.PriorityScore)</span></p>
-            <button class="@Ui.BtnGhost" @onclick="Reset">Submit another</button>
-            <a class="text-sky-400 underline ml-2" href="/my-reports">My reports</a>
-        </div>
+        <section class="@Ui.Panel border-[#4BD6A0]/50 mb-6">
+            <div class="@Ui.PanelBody space-y-4">
+                <div class="flex items-center gap-2">
+                    <span class="cg-badge cg-badge-low">Submitted</span>
+                    <span class="font-mono text-xs text-[#92899F]">@_created.Id.ToString()[..8]</span>
+                </div>
+                <p class="text-base font-bold text-[#4BD6A0]">@Loc.T("report.submitted")</p>
+                <div class="flex flex-wrap items-center gap-2 text-sm text-[#F8F5FF]">
+                    <span>@Loc.T("report.priority")</span>
+                    <PriorityBadge Label="@_created.PriorityLabel" />
+                    <span class="font-mono text-xs text-[#92899F]">(score @_created.PriorityScore)</span>
+                </div>
+                <div class="flex flex-wrap gap-2.5 pt-2 border-t border-[#251B34]">
+                    <button class="@Ui.BtnGhost" @onclick="Reset">@Loc.T("report.another")</button>
+                    <a class="@Ui.BtnPrimary" href="/my-reports">@Loc.T("report.my_reports")</a>
+                </div>
+            </div>
+        </section>
     }
     else
     {
-        <div class="grid lg:grid-cols-2 gap-6">
-            <div class="@Ui.Card space-y-3">
-                <div>
-                    <label class="@Ui.Label">Type</label>
-                    <select class="@Ui.Input" @bind="_i.Type">@foreach (var t in IncidentTypes.All) { <option value="@t">@t</option> }</select>
+        <div class="grid lg:grid-cols-2 gap-5">
+            <section class="@Ui.Panel">
+                <div class="@Ui.PanelHead">
+                    <h2 class="cg-panel-title">Incident details</h2>
+                    <span class="cg-micro">Step 1 of 2</span>
                 </div>
-                <div><label class="@Ui.Label">Title</label><input class="@Ui.Input" @bind="_i.Title" /></div>
-                <div><label class="@Ui.Label">Description</label><textarea class="@Ui.Input" rows="3" @bind="_i.Description"></textarea></div>
-                <div>
-                    <label class="@Ui.Label">Severity: @_i.Severity (@Labels[_i.Severity - 1])</label>
-                    <input type="range" min="1" max="5" class="w-full" @bind="_i.Severity" @bind:event="oninput" />
+                <div class="@Ui.PanelBody space-y-4">
+                    <div>
+                        <label for="rep-type" class="@Ui.Label">@Loc.T("report.type")</label>
+                        <select id="rep-type" class="@Ui.Select" @bind="_i.Type">
+                            @foreach (var t in IncidentTypes.All) { <option value="@t">@Ui.Title(t)</option> }
+                        </select>
+                    </div>
+                    <div>
+                        <label for="rep-title" class="@Ui.Label">@Loc.T("report.title")</label>
+                        <input id="rep-title" class="@Ui.Input" @bind="_i.Title" placeholder="Brief summary of what happened" required />
+                    </div>
+                    <div>
+                        <label for="rep-desc" class="@Ui.Label">@Loc.T("report.description")</label>
+                        <textarea id="rep-desc" class="@Ui.Input" rows="3" @bind="_i.Description" placeholder="Describe immediate hazards, access issues, or injuries..."></textarea>
+                    </div>
+                    <div class="rounded-[10px] bg-[#171027] border border-[#30243F] p-3.5 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label for="rep-sev" class="@Ui.Label !mb-0">@Loc.T("report.severity")</label>
+                            <span class="cg-badge @(_i.Severity >= 4 ? "cg-badge-critical" : _i.Severity == 3 ? "cg-badge-high" : "cg-badge-medium")">@_i.Severity / 5 · @Labels[_i.Severity - 1]</span>
+                        </div>
+                        <input id="rep-sev" type="range" min="1" max="5" class="w-full accent-[#F31B82] cursor-pointer" @bind="_i.Severity" @bind:event="oninput" />
+                    </div>
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="rep-aff" class="@Ui.Label">@Loc.T("report.affected")</label>
+                            <input id="rep-aff" type="number" min="0" class="@Ui.Input" @bind="_i.AffectedCount" />
+                        </div>
+                        <div>
+                            <label for="rep-brgy" class="@Ui.Label">@Loc.T("report.barangay")</label>
+                            <input id="rep-brgy" class="@Ui.Input" @bind="_i.Barangay" placeholder="e.g. Mabolo" />
+                        </div>
+                    </div>
+                    <label class="flex items-center gap-2.5 text-sm text-[#F8F5FF] py-1 cursor-pointer">
+                        <input type="checkbox" class="h-4 w-4 accent-[#F31B82]" @bind="_i.HasVulnerable" />
+                        <span>@Loc.T("report.vulnerable")</span>
+                    </label>
                 </div>
-                <div><label class="@Ui.Label">People affected</label><input type="number" min="0" class="@Ui.Input" @bind="_i.AffectedCount" /></div>
-                <label class="flex items-center gap-2 text-sm"><input type="checkbox" @bind="_i.HasVulnerable" /> Vulnerable people present (children, elderly, disabled)</label>
-                <div><label class="@Ui.Label">Barangay</label><input class="@Ui.Input" @bind="_i.Barangay" /></div>
-            </div>
-            <div class="@Ui.Card space-y-3">
-                <label class="@Ui.Label">Location</label>
-                <LocationPicker OnPicked="OnPicked" />
-                @if (_error != null) { <p class="text-sm text-red-400">@_error</p> }
-                <button class="@Ui.BtnPrimary" disabled="@_busy" @onclick="Submit">@(_busy ? "Submitting…" : "Submit report")</button>
-            </div>
+            </section>
+
+            <section class="@Ui.Panel h-fit">
+                <div class="@Ui.PanelHead">
+                    <h2 class="cg-panel-title">@Loc.T("report.location")</h2>
+                    <span class="cg-micro">Step 2 of 2</span>
+                </div>
+                <div class="@Ui.PanelBody space-y-4">
+                    <LocationPicker OnPicked="OnPicked" />
+                    @if (_error != null) { <p class="@Ui.AlertErr" role="alert">@_error</p> }
+                    <button class="@Ui.BtnPrimary w-full py-3 text-sm" disabled="@_busy" @onclick="Submit">
+                        @(_busy ? Loc.T("report.submitting") : Loc.T("report.submit"))
+                    </button>
+                </div>
+            </section>
         </div>
     }
 </RoleGuard>
@@ -51,6 +109,10 @@
 
     private static Incident New() => new() { Type = "flood", Severity = 3 };
 
+    protected override void OnInitialized() => Loc.OnChanged += OnLangChanged;
+    private void OnLangChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Loc.OnChanged -= OnLangChanged;
+
     private void OnPicked((double lat, double lng) p) { _lat = p.lat; _lng = p.lng; }
     private void Reset() { _i = New(); _created = null; _lat = _lng = null; }
 
@@ -58,6 +120,7 @@
     {
         _error = null;
         if (string.IsNullOrWhiteSpace(_i.Title)) { _error = "Please enter a title."; return; }
+        if (_i.AffectedCount < 0) { _error = "People affected cannot be negative."; return; }
         if (_lat is null || _lng is null) { _error = "Please pick a location on the map."; return; }
         _busy = true;
         try

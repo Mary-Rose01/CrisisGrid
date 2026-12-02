@@ -2,45 +2,93 @@
 @attribute [Authorize]
 @inject IncidentService IncSvc
 @inject LiveTicker Ticker
-@inject NavigationManager Nav
 @implements IDisposable
 
 <RoleGuard Roles="admin,dispatcher,responder,facility">
-    <h1 class="text-xl font-bold mb-4">Incident queue</h1>
-    <div class="flex flex-wrap gap-3 mb-4">
-        <select class="@Ui.Input w-40" @bind="_type" @bind:after="Reload"><option value="">All types</option>@foreach (var t in IncidentTypes.All) { <option value="@t">@t</option> }</select>
-        <select class="@Ui.Input w-44" @bind="_status" @bind:after="Reload"><option value="">Open (all)</option>@foreach (var s in IncidentStatuses.All) { <option value="@s">@Ui.Pretty(s)</option> }</select>
-        <select class="@Ui.Input w-40" @bind="_priority" @bind:after="Reload"><option value="">All priorities</option>@foreach (var p in Priorities.All) { <option value="@p">@p</option> }</select>
+    <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+        <div>
+            <div class="cg-micro">Operations / Verification</div>
+            <h1 class="cg-heading mt-1.5">INCIDENT <span class="text-[#F31B82]">QUEUE</span></h1>
+            <p class="text-sm text-[#92899F] mt-1.5 max-w-xl">Review incoming reports, filter by hazard or severity, and open incident details to verify, dispatch, or resolve.</p>
+        </div>
+        <a href="/report" class="@Ui.BtnPrimary">＋ New incident</a>
     </div>
-    @if (_error != null) { <p class="text-red-400 mb-2">@_error</p> }
-    <div class="@Ui.Card overflow-x-auto">
-        <table class="w-full">
-            <thead><tr>
-                <th class="@Ui.Th">Priority</th><th class="@Ui.Th">Type</th><th class="@Ui.Th">Title</th><th class="@Ui.Th">Barangay</th>
-                <th class="@Ui.Th">Affected</th><th class="@Ui.Th">Status</th><th class="@Ui.Th">Age</th>
-            </tr></thead>
-            <tbody>
-            @foreach (var i in _items)
-            {
-                <tr class="border-t border-slate-800 hover:bg-slate-800 cursor-pointer" @onclick="() => Open(i.Id)">
-                    <td class="@Ui.Td"><PriorityBadge Label="@i.PriorityLabel" /> <span class="text-xs text-slate-500">@i.PriorityScore</span></td>
-                    <td class="@Ui.Td">@i.Type</td><td class="@Ui.Td font-medium">@i.Title</td><td class="@Ui.Td">@i.Barangay</td>
-                    <td class="@Ui.Td">@i.AffectedCount</td>
-                    <td class="@Ui.Td"><StatusBadge Status="@i.Status" /></td>
-                    <td class="@Ui.Td text-slate-400">@Ui.Ago(i.CreatedAt)</td>
-                </tr>
-            }
-            @if (_items.Count == 0) { <tr><td colspan="7" class="@Ui.Td text-slate-500">No incidents match.</td></tr> }
-            </tbody>
-        </table>
-    </div>
+
+    @if (_error != null) { <p class="@Ui.AlertErr mb-4" role="alert">@_error</p> }
+
+    <section class="@Ui.Panel">
+        <div class="@Ui.PanelHead">
+            <div class="flex items-center gap-2.5">
+                <h2 class="cg-panel-title">Reports</h2>
+                <span class="cg-badge cg-badge-neutral">@_items.Count total</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <select aria-label="Filter by hazard type" class="@Ui.Select !w-36 !min-h-0 !py-1.5 text-xs" @bind="_type" @bind:after="Reload">
+                    <option value="">All types</option>
+                    @foreach (var t in IncidentTypes.All) { <option value="@t">@Ui.Title(t)</option> }
+                </select>
+                <select aria-label="Filter by status" class="@Ui.Select !w-40 !min-h-0 !py-1.5 text-xs" @bind="_status" @bind:after="Reload">
+                    <option value="">Open (all)</option>
+                    @foreach (var s in IncidentStatuses.All) { <option value="@s">@Ui.Title(s)</option> }
+                </select>
+                <select aria-label="Filter by priority" class="@Ui.Select !w-36 !min-h-0 !py-1.5 text-xs" @bind="_priority" @bind:after="Reload">
+                    <option value="">All priorities</option>
+                    @foreach (var p in Priorities.All) { <option value="@p">@Ui.Title(p)</option> }
+                </select>
+            </div>
+        </div>
+
+        <div class="cg-table-wrap">
+            <table class="cg-table">
+                <thead>
+                    <tr>
+                        <th>Priority</th>
+                        <th>Incident</th>
+                        <th>Type</th>
+                        <th>Barangay</th>
+                        <th>Affected</th>
+                        <th>Status</th>
+                        <th>Reported</th>
+                        <th class="text-right">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var i in _items)
+                {
+                    var isCrit = string.Equals(i.PriorityLabel, "critical", StringComparison.OrdinalIgnoreCase);
+                    <tr class="@(isCrit ? "border-l-2 border-l-[#F04450]" : "")">
+                        <td class="whitespace-nowrap">
+                            <PriorityBadge Label="@i.PriorityLabel" />
+                            <span class="ml-1.5 font-mono text-[11px] text-[#92899F]">@i.PriorityScore</span>
+                        </td>
+                        <td>
+                            <div class="font-bold text-[#F8F5FF]">@i.Title</div>
+                            <div class="font-mono text-[10px] text-[#92899F] mt-0.5">@i.Id.ToString()[..8]</div>
+                        </td>
+                        <td class="whitespace-nowrap text-[#B4AABD]">@Ui.Title(i.Type)</td>
+                        <td class="whitespace-nowrap text-[#B4AABD]">@(string.IsNullOrWhiteSpace(i.Barangay) ? "—" : i.Barangay)</td>
+                        <td class="font-mono text-[#F8F5FF]">@i.AffectedCount</td>
+                        <td class="whitespace-nowrap"><StatusBadge Status="@i.Status" /></td>
+                        <td class="whitespace-nowrap font-mono text-xs text-[#92899F]">@Ui.Ago(i.CreatedAt)</td>
+                        <td class="whitespace-nowrap text-right">
+                            <a href="/incidents/@i.Id" class="@Ui.BtnSmall">View details</a>
+                        </td>
+                    </tr>
+                }
+                @if (_items.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-center text-[#92899F] py-10">No incidents match the current filters.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
 </RoleGuard>
 
 @code {
     private List<Incident> _items = new();
     private string _type = "", _status = "", _priority = "";
     private string? _error;
-    private void Open(Guid id) => Nav.NavigateTo("/incidents/" + id);
 
     protected override async Task OnInitializedAsync()
     {

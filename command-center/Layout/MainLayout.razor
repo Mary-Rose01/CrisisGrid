@@ -1,45 +1,202 @@
 @inherits LayoutComponentBase
 @inject AuthService Auth
+@inject LocalizationService Loc
 @inject NavigationManager Nav
+@inject RealtimeService Realtime
 @implements IDisposable
 
 <ToastHost />
-<div class="flex min-h-screen">
-    <aside class="w-60 shrink-0 bg-slate-900 border-r border-slate-800 p-4 flex flex-col gap-4">
-        <a href="/" class="text-lg font-bold text-sky-400">CrisisGrid</a>
-        <NavMenu />
+<div class="flex min-h-screen bg-[#080511] text-[#F8F5FF]">
+    @* Mobile slide-over backdrop *@
+    @if (_menuOpen)
+    {
+        <div class="fixed inset-0 z-40 bg-[#05030B]/80 backdrop-blur-xs md:hidden" @onclick="CloseMenu"></div>
+    }
+
+    @* Sidebar: fixed drawer on mobile, persistent column on md+ *@
+    <aside class="@(_menuOpen ? "fixed inset-y-0 left-0 z-50 flex shadow-2xl shadow-black/70" : "hidden") md:static md:flex w-[244px] shrink-0 bg-[#090513] border-r border-[#30243F] px-3.5 py-5 flex-col gap-5">
+        <div class="flex items-center justify-between px-1.5">
+            <a href="/" class="flex items-center gap-2.5 text-[18px] font-black tracking-[-0.04em] text-[#F8F5FF]" @onclick="CloseMenu">
+                <span class="w-[30px] h-[30px] rounded-[9px] bg-[#F31B82] text-[#16091A] grid place-items-center font-black text-base shadow-md shadow-[#F31B82]/25">C</span>
+                <span>CRISIS<span class="text-[#F31B82]">GRID</span></span>
+            </a>
+            <button type="button" class="md:hidden rounded-lg p-1.5 text-[#92899F] hover:bg-[#1E142A] hover:text-[#F8F5FF]" aria-label="Close navigation menu" @onclick="CloseMenu">✕</button>
+        </div>
+
+        @* Active role / account summary box *@
+        <div class="rounded-[12px] bg-[#110C20] border border-[#30243F] p-3">
+            <div class="cg-micro">Active workspace</div>
+            @if (Auth.IsSignedIn)
+            {
+                <div class="mt-1.5 flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-[#F8F5FF] truncate">@DisplayName</span>
+                    <span class="cg-badge @RoleBadgeClass">@Ui.Title(Auth.Role)</span>
+                </div>
+                <div class="mt-1 text-[11px] text-[#92899F] truncate">@Auth.Email</div>
+            }
+            else
+            {
+                <div class="mt-1.5 text-xs text-[#B4AABD]">Public / Unauthenticated</div>
+                <a href="/login" class="mt-2.5 w-full @Ui.BtnPrimary" @onclick="CloseMenu">Sign in</a>
+            }
+        </div>
+
+        <div class="flex-1 overflow-y-auto -mx-1 px-1" @onclick="CloseMenu">
+            <div class="cg-micro px-2.5 pb-2">Navigation</div>
+            <NavMenu />
+        </div>
+
+        <div class="mt-auto border-t border-[#30243F] pt-3.5 px-1.5 space-y-2.5">
+            <div>
+                <div class="cg-micro">Cebu City · Operations</div>
+                <div class="text-[11px] text-[#92899F] mt-0.5">Emergency Operations Platform</div>
+            </div>
+            @if (Auth.IsSignedIn)
+            {
+                <button type="button" class="w-full md:hidden @Ui.BtnGhost" @onclick="Logout">Logout</button>
+            }
+        </div>
     </aside>
-    <div class="flex-1 flex flex-col min-w-0">
-        <header class="h-14 shrink-0 bg-slate-900 border-b border-slate-800 px-6 flex items-center justify-between">
-            <span class="text-sm text-slate-400">Disaster Response Command Center</span>
-            <div class="flex items-center gap-3 text-sm">
+
+    <div class="flex-1 flex flex-col min-w-0 cg-main-canvas">
+        <header class="h-16 shrink-0 bg-[#090513]/85 backdrop-blur-sm border-b border-[#30243F] px-4 md:px-6 flex items-center justify-between gap-3 sticky top-0 z-30">
+            <div class="flex items-center gap-3 min-w-0">
+                <button type="button" class="md:hidden rounded-[9px] border border-[#493454] bg-[#21152E] px-2.5 py-1.5 text-sm text-[#F8F5FF] hover:bg-[#2C1C3D]" aria-label="Open navigation menu" aria-expanded="@_menuOpen" @onclick="ToggleMenu">☰</button>
+                <div class="min-w-0">
+                    <div class="cg-micro truncate">@CurrentContext</div>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 md:gap-3 shrink-0">
+                @* Real system / realtime connection indicator *@
+                <span class="hidden sm:inline-flex items-center gap-1.5 font-mono text-[10px] tracking-[0.1em] uppercase px-2.5 py-1 rounded-full border @StatusPillCss" title="Live connection state">
+                    <span class="w-1.5 h-1.5 rounded-full @StatusDotCss"></span>
+                    @StatusText
+                </span>
+
+                <button type="button" class="@Ui.BtnSmall font-mono" aria-label="Switch language" @onclick="Loc.Toggle">@(Loc.Language == "en" ? "EN / FIL" : "FIL / EN")</button>
+
                 @if (Auth.IsSignedIn)
                 {
-                    <span>@(Auth.CurrentProfile?.FullName is { Length: > 0 } n ? n : Auth.Email)</span>
-                    <span class="rounded bg-slate-700 px-2 py-0.5 text-xs uppercase">@Auth.Role</span>
-                    <button class="@Ui.BtnGhost" @onclick="Logout">Logout</button>
+                    <div class="hidden lg:flex items-center gap-2 pl-1">
+                        <div class="w-8 h-8 rounded-full bg-[#352047] border border-[#65417B] grid place-items-center text-xs font-extrabold text-[#F8F5FF]">
+                            @Ui.Initials(DisplayName)
+                        </div>
+                        <div class="leading-tight">
+                            <div class="text-xs font-bold text-[#F8F5FF] max-w-[130px] truncate">@DisplayName</div>
+                            <div class="font-mono text-[10px] uppercase tracking-wider text-[#92899F]">@Auth.Role</div>
+                        </div>
+                    </div>
+                    <button type="button" class="hidden md:inline-flex @Ui.BtnGhost" @onclick="Logout">Logout</button>
                 }
                 else
                 {
-                    <a href="/login" class="text-sky-400">Login</a>
+                    <a href="/login" class="@Ui.BtnPrimary">Sign in</a>
                 }
             </div>
         </header>
-        <main class="flex-1 p-6 min-w-0">
+
+        <main class="flex-1 px-4 py-5 md:px-7 md:py-6 min-w-0 w-full max-w-[1520px] mx-auto">
             @Body
         </main>
     </div>
 </div>
 
 @code {
-    protected override void OnInitialized() => Auth.OnAuthChanged += Changed;
+    private bool _menuOpen;
+
+    private string DisplayName => Auth.CurrentProfile?.FullName is { Length: > 0 } n ? n : (Auth.Email ?? "Operator");
+
+    private string RoleBadgeClass => Auth.Role switch
+    {
+        "admin" => "cg-badge-pink",
+        "dispatcher" => "cg-badge-cyan cg-badge-medium",
+        "responder" => "cg-badge-high",
+        "facility" => "cg-badge-violet",
+        _ => "cg-badge-low"
+    };
+
+    private string StatusText => Realtime.Status switch
+    {
+        "connected" => "REALTIME LIVE",
+        "reconnecting" => "RECONNECTING",
+        "fallback" => "POLLING SYNC",
+        _ => Auth.IsSignedIn ? "SESSION ACTIVE" : "STANDBY"
+    };
+
+    private string StatusPillCss => Realtime.Status switch
+    {
+        "connected" => "text-[#4BD6A0] bg-[#102B25]/80 border-[#245A48]",
+        "reconnecting" => "text-[#FFE14A] bg-[#332714]/80 border-[#65502B]",
+        "fallback" => "text-[#48C8ED] bg-[#102B37]/80 border-[#235166]",
+        _ => "text-[#92899F] bg-[#171027] border-[#30243F]"
+    };
+
+    private string StatusDotCss => Realtime.Status switch
+    {
+        "connected" => "bg-[#4BD6A0] shadow-[0_0_8px_#4BD6A0]",
+        "reconnecting" => "bg-[#FFE14A]",
+        "fallback" => "bg-[#48C8ED]",
+        _ => Auth.IsSignedIn ? "bg-[#9C4EF5]" : "bg-[#92899F]"
+    };
+
+    private string CurrentContext
+    {
+        get
+        {
+            var rel = Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].Trim('/').ToLowerInvariant();
+            if (rel.StartsWith("incidents/")) return "Cebu City / Incident Detail";
+            return rel switch
+            {
+                "dashboard" => "Cebu City / Command Overview",
+                "map" => "Cebu City / Live Operations Map",
+                "incidents" => "Cebu City / Incident Queue",
+                "units" => "Cebu City / Units & Dispatch",
+                "my-assignments" => "Field Operations / My Assignments",
+                "report" => "Community / Report Incident",
+                "my-reports" => "Community / My Reports",
+                "evac" => "Facilities / Evacuation Centers",
+                "inventory" => "Logistics / Inventory & Supplies",
+                "comms" => "Operations / Inter-Agency Comms",
+                "analytics" => "Intelligence / Analytics & Sim",
+                "admin/users" => "Administration / User Governance",
+                "public-map" => "Community / Public Safety Map",
+                _ => "Cebu City / Operations"
+            };
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        Auth.OnAuthChanged += Changed;
+        Loc.OnChanged += Changed;
+        Realtime.StatusChanged += OnStatusChanged;
+        Nav.LocationChanged += OnLocationChanged;
+    }
+
     private void Changed() => InvokeAsync(StateHasChanged);
+    private void OnStatusChanged(string _) => InvokeAsync(StateHasChanged);
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        _menuOpen = false;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleMenu() => _menuOpen = !_menuOpen;
+    private void CloseMenu() => _menuOpen = false;
 
     private async Task Logout()
     {
+        _menuOpen = false;
         await Auth.SignOutAsync();
         Nav.NavigateTo("/login");
     }
 
-    public void Dispose() => Auth.OnAuthChanged -= Changed;
+    public void Dispose()
+    {
+        Auth.OnAuthChanged -= Changed;
+        Loc.OnChanged -= Changed;
+        Realtime.StatusChanged -= OnStatusChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
 }

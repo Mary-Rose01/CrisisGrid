@@ -1,18 +1,18 @@
-<div class="rounded-md bg-slate-900/90 border border-slate-700 p-3 text-xs space-y-1">
-    <div class="font-semibold text-slate-300 mb-1">Legend</div>
-    <div><span class="inline-block w-3 h-3 rounded-full bg-red-600 align-middle"></span> Critical</div>
-    <div><span class="inline-block w-3 h-3 rounded-full bg-orange-500 align-middle"></span> High</div>
-    <div><span class="inline-block w-3 h-3 rounded-full bg-yellow-400 align-middle"></span> Medium</div>
-    <div><span class="inline-block w-3 h-3 rounded-full bg-blue-500 align-middle"></span> Low</div>
+<div class="rounded-[11px] bg-[#110C20]/95 border border-[#30243F] p-3 text-xs space-y-1.5 text-[#B4AABD] shadow-lg shadow-black/40">
+    <div class="cg-micro text-[#F8F5FF] pb-1 border-b border-[#251B34]">Map Legend</div>
+    <div class="flex items-center gap-2"><span class="inline-block w-2.5 h-2.5 rounded-full bg-red-600 shrink-0"></span> Critical</div>
+    <div class="flex items-center gap-2"><span class="inline-block w-2.5 h-2.5 rounded-full bg-orange-500 shrink-0"></span> High</div>
+    <div class="flex items-center gap-2"><span class="inline-block w-2.5 h-2.5 rounded-full bg-yellow-400 shrink-0"></span> Medium</div>
+    <div class="flex items-center gap-2"><span class="inline-block w-2.5 h-2.5 rounded-full bg-blue-500 shrink-0"></span> Low</div>
     @if (ShowUnits)
     {
-        <div class="pt-1"><span class="inline-block w-3 h-3 rounded-sm bg-green-500 align-middle"></span> Unit available</div>
-        <div><span class="inline-block w-3 h-3 rounded-sm bg-purple-500 align-middle"></span> Unit dispatched</div>
-        <div><span class="inline-block w-3 h-3 rounded-sm bg-gray-500 align-middle"></span> Unit offline</div>
-        <div><span class="inline-block w-6 border-t-2 border-dashed border-purple-500 align-middle"></span> Dispatch</div>
+        <div class="pt-1.5 mt-1 border-t border-[#251B34] flex items-center gap-2"><span class="inline-block w-2.5 h-2.5 rounded-xs bg-green-500 shrink-0"></span> Unit available</div>
+        <div class="flex items-center gap-2"><span class="inline-block w-2.5 h-2.5 rounded-xs bg-purple-500 shrink-0"></span> Unit dispatched</div>
+        <div class="flex items-center gap-2"><span class="inline-block w-2.5 h-2.5 rounded-xs bg-gray-500 shrink-0"></span> Unit offline</div>
+        <div class="flex items-center gap-2"><span class="inline-block w-5 border-t-2 border-dashed border-purple-500 shrink-0"></span> Dispatch</div>
     }
-    <div class="pt-1"><span class="inline-block w-3 h-3 rounded-full bg-green-600 align-middle"></span> Evacuation center</div>
-    <div class="text-slate-500">Circle size = severity</div>
+    <div class="pt-1.5 mt-1 border-t border-[#251B34] flex items-center gap-2"><span class="inline-block w-2.5 h-2.5 rounded-full bg-green-600 shrink-0"></span> Evacuation center</div>
+    <div class="text-[10px] font-mono uppercase tracking-wider text-[#92899F] pt-0.5">Circle size = severity</div>
 </div>
 
 @code {

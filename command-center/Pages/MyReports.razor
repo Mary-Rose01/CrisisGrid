@@ -5,25 +5,55 @@
 @implements IDisposable
 
 <RoleGuard>
-    <h1 class="text-xl font-bold mb-4">My reports</h1>
-    @if (_error != null) { <p class="text-red-400">@_error</p> }
-    <div class="@Ui.Card overflow-x-auto">
-        <table class="w-full">
-            <thead><tr><th class="@Ui.Th">Title</th><th class="@Ui.Th">Type</th><th class="@Ui.Th">Priority</th><th class="@Ui.Th">Status</th><th class="@Ui.Th">Submitted</th></tr></thead>
-            <tbody>
-            @foreach (var i in _items)
-            {
-                <tr class="border-t border-slate-800">
-                    <td class="@Ui.Td">@i.Title</td><td class="@Ui.Td">@i.Type</td>
-                    <td class="@Ui.Td"><PriorityBadge Label="@i.PriorityLabel" /></td>
-                    <td class="@Ui.Td"><StatusBadge Status="@i.Status" /></td>
-                    <td class="@Ui.Td text-slate-400">@Ui.When(i.CreatedAt)</td>
-                </tr>
-            }
-            @if (_items.Count == 0) { <tr><td colspan="5" class="@Ui.Td text-slate-500">No reports yet.</td></tr> }
-            </tbody>
-        </table>
+    <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+        <div>
+            <div class="cg-micro">Community / Submissions</div>
+            <h1 class="cg-heading mt-1.5">MY <span class="text-[#F31B82]">REPORTS</span></h1>
+            <p class="text-sm text-[#92899F] mt-1.5 max-w-xl">Track the verification and dispatch status of incidents you have submitted.</p>
+        </div>
+        <a href="/report" class="@Ui.BtnPrimary">＋ Submit new report</a>
     </div>
+
+    @if (_error != null) { <p class="@Ui.AlertErr mb-4" role="alert">@_error</p> }
+
+    <section class="@Ui.Panel">
+        <div class="@Ui.PanelHead">
+            <h2 class="cg-panel-title">Submitted incidents</h2>
+            <span class="cg-badge cg-badge-neutral">@_items.Count total</span>
+        </div>
+        <div class="cg-table-wrap">
+            <table class="cg-table">
+                <thead>
+                    <tr>
+                        <th>Title</th>
+                        <th>Type</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Submitted</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var i in _items)
+                {
+                    <tr>
+                        <td>
+                            <div class="font-bold text-[#F8F5FF]">@i.Title</div>
+                            <div class="font-mono text-[10px] text-[#92899F]">@i.Id.ToString()[..8]</div>
+                        </td>
+                        <td class="text-[#B4AABD] whitespace-nowrap">@Ui.Title(i.Type)</td>
+                        <td class="whitespace-nowrap"><PriorityBadge Label="@i.PriorityLabel" /></td>
+                        <td class="whitespace-nowrap"><StatusBadge Status="@i.Status" /></td>
+                        <td class="font-mono text-xs text-[#92899F] whitespace-nowrap">@Ui.When(i.CreatedAt)</td>
+                    </tr>
+                }
+                @if (_items.Count == 0)
+                {
+                    <tr><td colspan="5" class="text-center text-[#92899F] py-10">No reports submitted yet.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
 </RoleGuard>
 
 @code {

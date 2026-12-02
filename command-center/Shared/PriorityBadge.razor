@@ -1,13 +1,13 @@
-<span class="inline-block rounded px-2 py-0.5 text-xs font-bold uppercase @Css">@Label</span>
+<span class="cg-badge @Css">@Label</span>
 
 @code {
     [Parameter] public string Label { get; set; } = "low";
 
-    private string Css => Label switch
+    private string Css => Label.ToLowerInvariant() switch
     {
-        "critical" => "bg-red-600 text-white",
-        "high" => "bg-orange-500 text-white",
-        "medium" => "bg-yellow-400 text-slate-900",
-        _ => "bg-blue-500 text-white"
+        "critical" => "cg-badge-critical",
+        "high" => "cg-badge-high",
+        "medium" => "cg-badge-medium",
+        _ => "cg-badge-low"
     };
 }

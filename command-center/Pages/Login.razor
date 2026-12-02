@@ -4,14 +4,58 @@
 @inject AuthService Auth
 @inject NavigationManager Nav
 
-<div class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-sm @Ui.Card space-y-4">
-        <h1 class="text-xl font-bold text-sky-400">CrisisGrid Sign in</h1>
-        <div><label class="@Ui.Label">Email</label><input class="@Ui.Input" type="email" @bind="_email" /></div>
-        <div><label class="@Ui.Label">Password</label><input class="@Ui.Input" type="password" @bind="_password" @onkeyup="OnKey" /></div>
-        @if (_error != null) { <p class="text-sm text-red-400">@_error</p> }
-        <button class="@Ui.BtnPrimary w-full" disabled="@_busy" @onclick="SignIn">@(_busy ? "Signing in…" : "Sign in")</button>
-        <p class="text-sm text-slate-400">No account? <a class="text-sky-400 underline" href="/register">Register</a> · <a class="text-sky-400 underline" href="/public-map">Public map</a></p>
+<div class="min-h-[100dvh] cg-auth-canvas flex items-center justify-center p-4 md:p-8">
+    <div class="w-full max-w-3xl space-y-6">
+        <div class="text-center space-y-2">
+            <div class="inline-flex items-center gap-2.5 text-2xl md:text-3xl font-black tracking-[-0.04em] text-[#F8F5FF]">
+                <span class="w-9 h-9 rounded-[10px] bg-[#F31B82] text-[#16091A] grid place-items-center font-black text-lg shadow-lg shadow-[#F31B82]/30">C</span>
+                <span>CRISIS<span class="text-[#F31B82]">GRID</span></span>
+            </div>
+            <p class="cg-micro">Disaster Response Command Center &amp; Public Advisory Portal</p>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-5 items-stretch">
+            @* Card 1: Public Advisory Map *@
+            <section class="cg-panel border-[#245A48] bg-gradient-to-b from-[#171027] to-[#0D1E1D] flex flex-col justify-between gap-5 p-6">
+                <div class="space-y-3.5">
+                    <span class="cg-badge cg-badge-low">No login required</span>
+                    <h2 class="text-xl font-black tracking-tight text-[#F8F5FF]">Public Advisory <span class="text-[#48C8ED]">Map</span></h2>
+                    <p class="text-sm text-[#B4AABD] leading-relaxed">
+                        View live verified disaster incidents, hazard advisories, and open evacuation centers with real-time capacity updates.
+                    </p>
+                    <ul class="text-xs text-[#92899F] space-y-2 pt-1">
+                        <li class="flex items-start gap-2"><span class="text-[#4BD6A0]">●</span> Verified, active emergencies only (reporter privacy protected)</li>
+                        <li class="flex items-start gap-2"><span class="text-[#48C8ED]">●</span> Open evacuation centers &amp; remaining capacity</li>
+                        <li class="flex items-start gap-2"><span class="text-[#FFE14A]">●</span> English &amp; Filipino (Tagalog) support</li>
+                    </ul>
+                </div>
+                <a href="/public-map" class="@Ui.BtnCyan w-full py-3 text-sm">◎ Open Public Advisory Map</a>
+            </section>
+
+            @* Card 2: Staff & Citizen Sign In *@
+            <section class="cg-panel flex flex-col justify-between gap-5 p-6">
+                <div class="space-y-4">
+                    <div>
+                        <div class="cg-micro">Authenticated access</div>
+                        <h2 class="text-xl font-black tracking-tight text-[#F8F5FF] mt-1">Sign in</h2>
+                        <p class="text-xs text-[#92899F] mt-1">For citizens submitting reports, responders, facility staff, and dispatchers.</p>
+                    </div>
+                    <div>
+                        <label for="login-email" class="@Ui.Label">Email</label>
+                        <input id="login-email" class="@Ui.Input" type="email" autocomplete="email" placeholder="operator@crisisgrid.ph" @bind="_email" />
+                    </div>
+                    <div>
+                        <label for="login-pass" class="@Ui.Label">Password</label>
+                        <input id="login-pass" class="@Ui.Input" type="password" autocomplete="current-password" placeholder="••••••••" @bind="_password" @onkeyup="OnKey" />
+                    </div>
+                    @if (_error != null) { <p class="@Ui.AlertErr" role="alert">@_error</p> }
+                </div>
+                <div class="space-y-2.5 pt-1">
+                    <button type="button" class="@Ui.BtnPrimary w-full py-2.5 text-sm" disabled="@_busy" @onclick="SignIn">@(_busy ? "Signing in…" : "Sign in")</button>
+                    <a href="/register" class="@Ui.BtnGhost w-full py-2">Create citizen account</a>
+                </div>
+            </section>
+        </div>
     </div>
 </div>
 
