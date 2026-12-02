@@ -1,7 +1,269 @@
 @page "/evac"
 @attribute [Authorize]
+@using System.Text.Json
+@inject EvacService EvacSvc
+@inject AuthService Auth
+@inject LiveTicker Ticker
+@implements IDisposable
 
 <RoleGuard Roles="facility,dispatcher,admin">
-    <h1 class="text-xl font-bold mb-2">Evacuation centers</h1>
-    <p class="text-slate-400">Placeholder. Built in F5 (not part of F0 to F4).</p>
+    <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+        <div>
+            <div class="cg-micro">Facilities / Shelter management</div>
+            <h1 class="cg-heading mt-1.5">EVACUATION <span class="text-[#F31B82]">CENTERS</span></h1>
+            <p class="text-sm text-[#92899F] mt-1.5 max-w-xl">Monitor shelter occupancy, locate nearest open facilities, and keep urgent supply needs current.</p>
+        </div>
+        <span class="cg-badge @(Roles.IsOps(Auth.Role) ? "cg-badge-medium" : "cg-badge-violet")">
+            @(Roles.IsOps(Auth.Role) ? "Ops access · All centers" : "Facility access · Assigned center")
+        </span>
+    </div>
+
+    @if (_error != null) { <p class="@Ui.AlertErr mb-4" role="alert">@_error</p> }
+    @if (_msg != null) { <p class="@Ui.AlertOk mb-4">@_msg</p> }
+
+    <section class="@Ui.Panel mb-6">
+        <div class="@Ui.PanelHead">
+            <div>
+                <div class="cg-micro">Spatial lookup</div>
+                <h2 class="cg-panel-title mt-0.5">Evacuation Center Map &amp; Nearest Open Finder</h2>
+            </div>
+            <span class="cg-micro">Green E pins = open</span>
+        </div>
+        <div class="@Ui.PanelBody space-y-4">
+            <p class="text-xs text-[#92899F]">Click anywhere on the map or press <b class="text-[#F8F5FF]">Use my location</b> to calculate true geographic distance to open centers with remaining space.</p>
+            <div class="grid lg:grid-cols-2 gap-5 items-start">
+                <LocationPicker
+                    ElementId="evac-finder-map"
+                    HeightClass="h-72 md:h-80"
+                    Hint="Click any spot on the map (or press Use my location) to rank nearest open centers."
+                    EvacCentersJson="@_evacJson"
+                    OnPicked="OnMapPointPicked" />
+
+                <div class="space-y-3">
+                    <div class="cg-micro">Nearest open centers</div>
+                    @if (_nearest == null)
+                    {
+                        <div class="rounded-[10px] bg-[#171027] border border-[#30243F] p-5 text-xs text-[#92899F]">
+                            Pick a location on the map or click <b class="text-[#F8F5FF]">Use my location</b> to rank open evacuation centers by distance.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="rounded-[10px] border border-[#30243F] overflow-hidden">
+                            <div class="cg-table-wrap">
+                                <table class="cg-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Center</th>
+                                            <th>Distance</th>
+                                            <th>Remaining</th>
+                                            <th>Medical</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                    @foreach (var n in _nearest)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <div class="font-bold text-[#F8F5FF]">@n.Name</div>
+                                                <div class="text-[11px] text-[#92899F]">@n.Barangay</div>
+                                            </td>
+                                            <td class="font-mono font-bold text-[#48C8ED] whitespace-nowrap">@n.DistanceKm km</td>
+                                            <td class="font-mono whitespace-nowrap">@n.Remaining / @n.Capacity</td>
+                                            <td>
+                                                @if (n.HasMedical) { <span class="cg-badge cg-badge-low">Yes</span> }
+                                                else { <span class="cg-badge cg-badge-neutral">No</span> }
+                                            </td>
+                                        </tr>
+                                    }
+                                    @if (_nearest.Count == 0)
+                                    {
+                                        <tr><td colspan="4" class="text-center text-[#92899F] py-6">No open centers with remaining capacity.</td></tr>
+                                    }
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="grid md:grid-cols-2 gap-4 mb-6">
+        @foreach (var c in _centers)
+        {
+            var canManage = CanManage(c);
+            var pct = c.Capacity > 0 ? Math.Clamp((int)Math.Round(100.0 * c.Occupancy / c.Capacity), 0, 100) : 0;
+            var barColor = c.Status == "closed" ? "bg-[#92899F]" : pct >= 100 ? "bg-[#F04450]" : pct >= 80 ? "bg-[#FFE14A]" : "bg-[#48C8ED]";
+            var statusCls = c.Status == "open" ? "cg-badge-low" : c.Status == "full" ? "cg-badge-critical" : "cg-badge-neutral";
+            <section class="@Ui.Panel @(canManage ? "border-[#493454]" : "")">
+                <div class="@Ui.PanelHead">
+                    <div class="min-w-0">
+                        <h2 class="cg-panel-title truncate">@c.Name</h2>
+                        <div class="cg-micro mt-0.5">@c.Barangay · @(c.HasMedical ? "Medical desk" : "Shelter only")</div>
+                    </div>
+                    <span class="cg-badge @statusCls">@Ui.Title(c.Status)</span>
+                </div>
+                <div class="@Ui.PanelBody space-y-3.5">
+                    <div class="flex items-baseline justify-between gap-2">
+                        <div class="text-2xl font-black tracking-tight text-[#48C8ED]">
+                            @c.Occupancy <span class="text-xs font-normal text-[#92899F]">/ @c.Capacity occupants</span>
+                        </div>
+                        <span class="font-mono text-xs font-bold @(pct >= 100 ? "text-[#F04450]" : pct >= 80 ? "text-[#FFE14A]" : "text-[#4BD6A0]")">@pct%</span>
+                    </div>
+
+                    <div class="cg-progress">
+                        <span class="cg-progress-fill @barColor" style="width:@pct%"></span>
+                    </div>
+
+                    <div class="text-xs text-[#92899F]">
+                        <b class="text-[#F8F5FF]">@Math.Max(c.Capacity - c.Occupancy, 0)</b> spaces remaining
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(c.Needs))
+                    {
+                        <div class="rounded-[9px] bg-[#332714]/60 border border-[#65502B] px-3 py-2 text-xs text-[#FFE14A]">
+                            <span class="font-mono text-[10px] uppercase tracking-wider mr-1.5">Urgent needs:</span>@c.Needs
+                        </div>
+                    }
+
+                    @if (canManage)
+                    {
+                        <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#251B34]">
+                            <button type="button" class="@Ui.BtnOk" disabled="@(_busy || c.Status == "closed" || c.Occupancy >= c.Capacity)" @onclick="() => CheckInOut(c.Id, 1)">+1</button>
+                            <button type="button" class="@Ui.BtnOk" disabled="@(_busy || c.Status == "closed" || c.Occupancy + 10 > c.Capacity)" @onclick="() => CheckInOut(c.Id, 10)">+10</button>
+                            <button type="button" class="@Ui.BtnSmall" disabled="@(_busy || c.Occupancy <= 0)" @onclick="() => CheckInOut(c.Id, -1)">-1</button>
+                            <button type="button" class="@Ui.BtnSmall" disabled="@(_busy || c.Occupancy < 10)" @onclick="() => CheckInOut(c.Id, -10)">-10</button>
+                            <button type="button" class="@Ui.BtnGhost ml-auto" @onclick="() => StartEdit(c)">Edit needs / status</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-[11px] font-mono text-[#92899F] pt-2 border-t border-[#251B34]">Read-only (assigned to another facility manager)</div>
+                    }
+                </div>
+            </section>
+        }
+        @if (_loaded && _centers.Count == 0)
+        {
+            <p class="text-sm text-[#92899F]">No evacuation centers found.</p>
+        }
+    </div>
+
+    @if (_editing != null)
+    {
+        <div class="cg-modal-backdrop" @onclick="() => _editing = null">
+            <div class="cg-modal-box space-y-4" @onclick:stopPropagation="true">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <div class="cg-micro">Facility update</div>
+                        <h2 class="text-lg font-black text-[#F8F5FF] mt-1">@_editing.Name</h2>
+                    </div>
+                    <button type="button" class="text-[#92899F] hover:text-[#F8F5FF] text-xl leading-none px-1 cursor-pointer" aria-label="Close" @onclick="() => _editing = null">×</button>
+                </div>
+
+                <div class="space-y-3">
+                    <div>
+                        <label for="evac-status" class="@Ui.Label">Status</label>
+                        <select id="evac-status" class="@Ui.Select" @bind="_editStatus">
+                            <option value="open">Open</option>
+                            <option value="full">Full</option>
+                            <option value="closed">Closed</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="evac-needs" class="@Ui.Label">Urgent needs</label>
+                        <input id="evac-needs" class="@Ui.Input" @bind="_editNeeds" placeholder="e.g. Water, blankets, medkits" />
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-[#251B34]">
+                    <button type="button" class="@Ui.BtnGhost" @onclick="() => _editing = null">Cancel</button>
+                    <button type="button" class="@Ui.BtnPrimary" disabled="@_busy" @onclick="SaveEdit">Save changes</button>
+                </div>
+            </div>
+        </div>
+    }
 </RoleGuard>
+
+@code {
+    private List<EvacCenter> _centers = new();
+    private List<NearestEvacCenter>? _nearest;
+    private EvacCenter? _editing;
+    private string _editStatus = "open";
+    private string? _editNeeds, _error, _msg, _evacJson;
+    private bool _busy, _loaded;
+
+    private bool CanManage(EvacCenter c) =>
+        Roles.IsOps(Auth.Role) || (Auth.Role == Roles.Facility && c.ManagerId.HasValue && c.ManagerId == Auth.UserId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Ticker.Tick += OnTick;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        try
+        {
+            _centers = await EvacSvc.GetAllAsync();
+            _evacJson = JsonSerializer.Serialize(_centers.Select(c => new
+            {
+                id = c.Id, name = c.Name, barangay = c.Barangay,
+                occupancy = c.Occupancy, capacity = c.Capacity,
+                status = c.Status, lat = c.Lat, lng = c.Lng
+            }));
+            _error = null;
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        _loaded = true;
+    }
+
+    private async Task OnMapPointPicked((double lat, double lng) pt)
+    {
+        _busy = true; _error = null;
+        try { _nearest = await EvacSvc.FindNearestOpenAsync(pt.lat, pt.lng); }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        finally { _busy = false; }
+    }
+
+    private async Task CheckInOut(Guid id, int delta)
+    {
+        _busy = true; _error = _msg = null;
+        try
+        {
+            await EvacSvc.CheckInOutAsync(id, delta);
+            await Load();
+            _msg = delta > 0 ? $"Checked in {delta}." : $"Checked out {-delta}.";
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        finally { _busy = false; }
+    }
+
+    private void StartEdit(EvacCenter c)
+    {
+        _editing = c;
+        _editStatus = c.Status;
+        _editNeeds = c.Needs;
+    }
+
+    private async Task SaveEdit()
+    {
+        if (_editing == null) return;
+        _busy = true; _error = _msg = null;
+        try
+        {
+            await EvacSvc.UpdateDetailsAsync(_editing.Id, _editStatus, _editNeeds);
+            _editing = null;
+            await Load();
+            _msg = "Center updated.";
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        finally { _busy = false; }
+    }
+
+    private void OnTick() => InvokeAsync(async () => { if (_editing == null) { await Load(); StateHasChanged(); } });
+    public void Dispose() => Ticker.Tick -= OnTick;
+}

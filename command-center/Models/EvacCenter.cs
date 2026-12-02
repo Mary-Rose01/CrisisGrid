@@ -16,4 +16,5 @@ public class EvacCenter : BaseModel
     [Column("status")] public string Status { get; set; } = "open";
     [Column("has_medical")] public bool HasMedical { get; set; }
     [Column("needs")] public string? Needs { get; set; }
+    [Column("manager_id")] public Guid? ManagerId { get; set; }
 }
