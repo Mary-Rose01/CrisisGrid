@@ -1,0 +1,314 @@
+@page "/inventory"
+@attribute [Authorize]
+@inject InventoryService InvSvc
+@inject DispatchService DispatchSvc
+@inject AuthService Auth
+@inject LiveTicker Ticker
+@implements IDisposable
+
+<RoleGuard Roles="admin,dispatcher,responder,facility">
+    <div class="flex flex-wrap items-start justify-between gap-4 mb-6">
+        <div>
+            <div class="cg-micro">Logistics / Supply chain</div>
+            <h1 class="cg-heading mt-1.5">MULTI-AGENCY <span class="text-[#48C8ED]">INVENTORY</span></h1>
+            <p class="text-sm text-[#92899F] mt-1.5 max-w-xl">Track relief supplies across agencies, flag low-stock alerts, and coordinate inter-agency transfer requests.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+            <select aria-label="Filter by agency" class="@Ui.Select !w-52 !min-h-0 !py-2 text-xs" @bind="_agencyFilter" @bind:after="Load">
+                <option value="">All agencies (global view)</option>
+                @foreach (var a in _agencies) { <option value="@a.Id">@a.Name</option> }
+            </select>
+            @if (CanCreateStock)
+            {
+                <button class="@Ui.BtnPrimary" @onclick="() => _showAdd = true">＋ Add item</button>
+            }
+        </div>
+    </div>
+
+    @if (_error != null) { <p class="@Ui.AlertErr mb-4" role="alert">@_error</p> }
+    @if (_msg != null) { <p class="@Ui.AlertOk mb-4">@_msg</p> }
+
+    <section class="@Ui.Panel mb-6">
+        <div class="@Ui.PanelHead">
+            <h2 class="cg-panel-title">Stock catalog</h2>
+            <span class="cg-badge @(_items.Any(i => i.Quantity <= i.LowThreshold) ? "cg-badge-critical" : "cg-badge-low")">
+                @_items.Count(i => i.Quantity <= i.LowThreshold) low stock
+            </span>
+        </div>
+        <div class="cg-table-wrap">
+            <table class="cg-table">
+                <thead>
+                    <tr>
+                        <th>Item</th>
+                        <th>Category</th>
+                        <th>Agency</th>
+                        <th>Stock</th>
+                        <th>Status</th>
+                        <th class="text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var item in _items)
+                {
+                    var isLow = item.Quantity <= item.LowThreshold;
+                    var canEdit = CanEditItem(item);
+                    <tr class="@(isLow ? "border-l-2 border-l-[#F04450]" : "")">
+                        <td class="font-bold text-[#F8F5FF] whitespace-nowrap">@item.Name</td>
+                        <td class="text-[#B4AABD] whitespace-nowrap">@item.Category</td>
+                        <td class="text-[#92899F] whitespace-nowrap">@AgencyName(item.AgencyId)</td>
+                        <td class="font-mono whitespace-nowrap"><b class="text-[#F8F5FF]">@item.Quantity</b> <span class="text-[#92899F]">@item.UnitLabel</span></td>
+                        <td class="whitespace-nowrap">
+                            @if (isLow) { <span class="cg-badge cg-badge-critical">LOW (≤@item.LowThreshold)</span> }
+                            else { <span class="cg-badge cg-badge-low">OK</span> }
+                        </td>
+                        <td class="text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                @if (canEdit)
+                                {
+                                    <button class="@Ui.BtnOk" disabled="@_busy" @onclick="() => Adjust(item.Id, 10)">+10</button>
+                                    <button class="@Ui.BtnSmall" disabled="@(_busy || item.Quantity < 10)" @onclick="() => Adjust(item.Id, -10)">-10</button>
+                                }
+                                else if (Auth.CurrentProfile?.AgencyId.HasValue == true && item.AgencyId != Auth.CurrentProfile.AgencyId)
+                                {
+                                    <button class="@Ui.BtnCyan" disabled="@_busy" @onclick="() => StartTransfer(item)">Request transfer</button>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+                @if (_loaded && _items.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center text-[#92899F] py-10">No inventory items found.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="@Ui.Panel">
+        <div class="@Ui.PanelHead">
+            <div>
+                <div class="cg-micro">Inter-agency coordination</div>
+                <h2 class="cg-panel-title mt-0.5">Transfer requests</h2>
+            </div>
+            <span class="cg-badge cg-badge-neutral">@_requests.Count total</span>
+        </div>
+        <div class="cg-table-wrap">
+            <table class="cg-table">
+                <thead>
+                    <tr>
+                        <th>Item</th>
+                        <th>Qty</th>
+                        <th>From</th>
+                        <th>To</th>
+                        <th>Status</th>
+                        <th class="text-right">Decision</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @foreach (var r in _requests)
+                {
+                    <tr>
+                        <td class="font-bold text-[#F8F5FF] whitespace-nowrap">@r.ItemName</td>
+                        <td class="font-mono text-[#48C8ED]">@r.Qty</td>
+                        <td class="text-[#B4AABD] whitespace-nowrap">@AgencyName(r.FromAgencyId)</td>
+                        <td class="text-[#B4AABD] whitespace-nowrap">@AgencyName(r.ToAgencyId)</td>
+                        <td class="whitespace-nowrap"><StatusBadge Status="@r.Status" /></td>
+                        <td class="text-right whitespace-nowrap">
+                            @if (r.Status == "pending" && Roles.IsOps(Auth.Role))
+                            {
+                                <div class="inline-flex gap-2">
+                                    <button class="@Ui.BtnOk" disabled="@_busy" @onclick='() => Resolve(r.Id, "approved")'>Approve</button>
+                                    <button class="@Ui.BtnDanger" disabled="@_busy" @onclick='() => Resolve(r.Id, "rejected")'>Reject</button>
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+                @if (_loaded && _requests.Count == 0)
+                {
+                    <tr><td colspan="6" class="text-center text-[#92899F] py-10">No transfer requests yet.</td></tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    @if (_showAdd && CanCreateStock)
+    {
+        <div class="cg-modal-backdrop" @onclick="() => _showAdd = false">
+            <div class="cg-modal-box space-y-4" @onclick:stopPropagation="true">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <div class="cg-micro">Inventory catalog</div>
+                        <h2 class="text-lg font-black text-[#F8F5FF] mt-1">Add inventory item</h2>
+                    </div>
+                    <button type="button" class="text-[#92899F] hover:text-[#F8F5FF] text-xl leading-none px-1 cursor-pointer" aria-label="Close" @onclick="() => _showAdd = false">×</button>
+                </div>
+
+                <div class="grid sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="inv-name" class="@Ui.Label">Item name</label>
+                        <input id="inv-name" class="@Ui.Input" @bind="_newItem.Name" placeholder="e.g. Drinking water" />
+                    </div>
+                    <div>
+                        <label for="inv-cat" class="@Ui.Label">Category</label>
+                        <input id="inv-cat" class="@Ui.Input" @bind="_newItem.Category" placeholder="Water, Food, Medical..." />
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label for="inv-agency" class="@Ui.Label">Agency</label>
+                        <select id="inv-agency" class="@Ui.Select" @bind="_newItem.AgencyId" disabled="@(Auth.Role != Roles.Admin)">
+                            @foreach (var a in _agencies) { <option value="@a.Id">@a.Name</option> }
+                        </select>
+                    </div>
+                    <div>
+                        <label for="inv-qty" class="@Ui.Label">Quantity</label>
+                        <input id="inv-qty" type="number" min="0" class="@Ui.Input" @bind="_newItem.Quantity" />
+                    </div>
+                    <div>
+                        <label for="inv-unit" class="@Ui.Label">Unit label</label>
+                        <input id="inv-unit" class="@Ui.Input" @bind="_newItem.UnitLabel" />
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label for="inv-low" class="@Ui.Label">Low stock threshold</label>
+                        <input id="inv-low" type="number" min="0" class="@Ui.Input" @bind="_newItem.LowThreshold" />
+                    </div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2 border-t border-[#251B34]">
+                    <button type="button" class="@Ui.BtnGhost" @onclick="() => _showAdd = false">Cancel</button>
+                    <button type="button" class="@Ui.BtnPrimary" disabled="@_busy" @onclick="AddItem">Save item</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (_transferItem != null)
+    {
+        <div class="cg-modal-backdrop" @onclick="() => _transferItem = null">
+            <div class="cg-modal-box space-y-4" @onclick:stopPropagation="true">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <div class="cg-micro">Supply request</div>
+                        <h2 class="text-lg font-black text-[#F8F5FF] mt-1">Request transfer: @_transferItem.Name</h2>
+                    </div>
+                    <button type="button" class="text-[#92899F] hover:text-[#F8F5FF] text-xl leading-none px-1 cursor-pointer" aria-label="Close" @onclick="() => _transferItem = null">×</button>
+                </div>
+                <p class="text-xs text-[#92899F]">Source agency: <b class="text-[#F8F5FF]">@AgencyName(_transferItem.AgencyId)</b></p>
+                <div>
+                    <label for="req-qty" class="@Ui.Label">Quantity (@_transferItem.UnitLabel, max @_transferItem.Quantity)</label>
+                    <input id="req-qty" type="number" min="1" max="@_transferItem.Quantity" class="@Ui.Input" @bind="_transferQty" />
+                </div>
+                <div class="flex justify-end gap-2 pt-2 border-t border-[#251B34]">
+                    <button type="button" class="@Ui.BtnGhost" @onclick="() => _transferItem = null">Cancel</button>
+                    <button type="button" class="@Ui.BtnPrimary" disabled="@_busy" @onclick="SubmitTransfer">Send request</button>
+                </div>
+            </div>
+        </div>
+    }
+</RoleGuard>
+
+@code {
+    private List<InventoryItem> _items = new();
+    private List<InventoryRequest> _requests = new();
+    private List<Agency> _agencies = new();
+    private string _agencyFilter = "";
+    private bool _showAdd, _busy, _loaded;
+    private InventoryItem _newItem = new() { UnitLabel = "pcs", LowThreshold = 10 };
+    private InventoryItem? _transferItem;
+    private int _transferQty = 10;
+    private string? _error, _msg;
+
+    private bool CanCreateStock => Auth.Role is Roles.Admin or Roles.Dispatcher or Roles.Facility;
+    private bool CanEditItem(InventoryItem i) =>
+        Auth.Role == Roles.Admin || (Auth.Role is Roles.Dispatcher or Roles.Facility && Auth.CurrentProfile?.AgencyId == i.AgencyId);
+    private string AgencyName(Guid id) => _agencies.FirstOrDefault(a => a.Id == id)?.Name ?? id.ToString()[..8];
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _agencies = await DispatchSvc.GetAgenciesAsync();
+            _newItem.AgencyId = Auth.CurrentProfile?.AgencyId ?? _agencies.FirstOrDefault()?.Id ?? Guid.Empty;
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        Ticker.Tick += OnTick;
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        try
+        {
+            Guid? agencyId = Guid.TryParse(_agencyFilter, out var g) ? g : null;
+            var itemsTask = InvSvc.GetItemsAsync(agencyId);
+            var reqsTask = InvSvc.GetRequestsAsync();
+            await Task.WhenAll(itemsTask, reqsTask);
+            _items = itemsTask.Result;
+            _requests = reqsTask.Result;
+            _error = null;
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        _loaded = true;
+    }
+
+    private async Task Adjust(Guid id, int delta)
+    {
+        _busy = true; _error = _msg = null;
+        try { await InvSvc.AdjustQuantityAsync(id, delta); await Load(); _msg = "Stock updated."; }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        finally { _busy = false; }
+    }
+
+    private async Task AddItem()
+    {
+        _error = _msg = null;
+        if (string.IsNullOrWhiteSpace(_newItem.Name) || string.IsNullOrWhiteSpace(_newItem.Category))
+        {
+            _error = "Name and category are required."; return;
+        }
+        _busy = true;
+        try
+        {
+            await InvSvc.AddItemAsync(_newItem);
+            _newItem = new() { AgencyId = Auth.CurrentProfile?.AgencyId ?? _agencies.FirstOrDefault()?.Id ?? Guid.Empty, UnitLabel = "pcs", LowThreshold = 10 };
+            _showAdd = false;
+            await Load();
+            _msg = "Item added.";
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        finally { _busy = false; }
+    }
+
+    private void StartTransfer(InventoryItem item)
+    {
+        _transferItem = item;
+        _transferQty = Math.Min(10, Math.Max(item.Quantity, 1));
+    }
+
+    private async Task SubmitTransfer()
+    {
+        if (_transferItem == null || Auth.CurrentProfile?.AgencyId is not Guid myAgency) return;
+        _busy = true; _error = _msg = null;
+        try
+        {
+            await InvSvc.CreateRequestAsync(_transferItem.Name, _transferQty, _transferItem.AgencyId, myAgency);
+            _transferItem = null;
+            await Load();
+            _msg = "Transfer request submitted.";
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        finally { _busy = false; }
+    }
+
+    private async Task Resolve(Guid reqId, string decision)
+    {
+        _busy = true; _error = _msg = null;
+        try { await InvSvc.ResolveRequestAsync(reqId, decision); await Load(); _msg = $"Request {decision}."; }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        finally { _busy = false; }
+    }
+
+    private void OnTick() => InvokeAsync(async () => { await Load(); StateHasChanged(); });
+    public void Dispose() => Ticker.Tick -= OnTick;
+}
