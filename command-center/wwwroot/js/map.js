@@ -22,8 +22,11 @@ export function initMap(elementId, lat, lng, zoom, dotNetRef, allowDetails = tru
     maxZoom: 19,
     attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map);
+  const incidentLayer = typeof L.markerClusterGroup === 'function'
+    ? L.markerClusterGroup({ maxClusterRadius: 45, chunkedLoading: true }).addTo(map)
+    : L.layerGroup().addTo(map);
   layers = {
-    incidents: L.layerGroup().addTo(map),
+    incidents: incidentLayer,
     units: L.layerGroup().addTo(map),
     evac: L.layerGroup().addTo(map),
     lines: L.layerGroup().addTo(map)
@@ -57,7 +60,7 @@ export function setIncidents(json) {
     const m = L.circleMarker([i.lat, i.lng], {
       radius: 5 + (i.severity ?? 1) * 2, color: '#111827', weight: 1, fillColor: color, fillOpacity: 0.85
     });
-    const link = showDetailsLink ? `<br><button data-open-id="${esc(i.id)}" style="color:#2563eb;text-decoration:underline">Open details</button>` : '';
+    const link = showDetailsLink ? `<br><button data-open-id="${esc(i.id)}" style="margin-top:6px;background:#0284c7;color:#fff;border:none;border-radius:4px;padding:4px 10px;font-size:12px;font-weight:600;cursor:pointer">Open details</button>` : '';
     m.bindPopup(`<b>${esc(i.title)}</b><br>${esc(i.type)} · <b>${esc(i.priorityLabel)}</b><br>Status: ${esc(i.status)}${link}`);
     m.on('click', () => dotNet && dotNet.invokeMethodAsync('OnMarkerClicked', 'incident-select', i.id));
     m.addTo(layers.incidents);
@@ -128,19 +131,35 @@ export function pulseMarker(id) {
   setTimeout(() => el.classList.remove('marker-pulse'), 6000);
 }
 
-// ---- Location picker (Report page) ----
+// ---- Location picker (Report & Evac finder pages) ----
 export function initPicker(elementId, dotNetRef, lat, lng, zoom = 12) {
   if (picker) { picker.map.remove(); picker = null; }
   const pm = L.map(elementId).setView([lat, lng], zoom);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
   }).addTo(pm);
-  picker = { map: pm, marker: null, ref: dotNetRef };
+  picker = { map: pm, marker: null, ref: dotNetRef, evacLayer: L.layerGroup().addTo(pm) };
   pm.on('click', e => {
     placePicker(e.latlng.lat, e.latlng.lng);
     dotNetRef.invokeMethodAsync('OnLocationPicked', e.latlng.lat, e.latlng.lng);
   });
   setTimeout(() => pm.invalidateSize(), 200);
+}
+
+export function setPickerEvacCenters(json) {
+  if (!picker || !picker.evacLayer) return;
+  picker.evacLayer.clearLayers();
+  for (const c of JSON.parse(json)) {
+    const bg = c.status === 'open' ? '#16a34a' : c.status === 'full' ? '#dc2626' : '#64748b';
+    const icon = L.divIcon({
+      className: '',
+      html: `<div style="background:${bg};color:#fff;width:22px;height:22px;border-radius:50%;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;box-shadow:0 0 3px #000">E</div>`,
+      iconSize: [22, 22]
+    });
+    const m = L.marker([c.lat, c.lng], { icon });
+    m.bindPopup(`<b>${esc(c.name)}</b><br>${esc(c.barangay ?? '')}<br>Occupancy: ${c.occupancy} / ${c.capacity}<br>Remaining: ${Math.max(c.capacity - c.occupancy, 0)}<br>Status: ${esc(c.status)}`);
+    m.addTo(picker.evacLayer);
+  }
 }
 
 function placePicker(lat, lng) {
@@ -152,19 +171,51 @@ function placePicker(lat, lng) {
 export function setPickerLocation(lat, lng) {
   if (!picker) return;
   placePicker(lat, lng);
-  picker.map.setView([lat, lng], 15);
+  picker.map.setView([lat, lng], 14);
 }
 
 export function destroyPicker() {
   if (picker) { picker.map.remove(); picker = null; }
 }
 
-export function getLocation() {
+function geoErrorMessage(err) {
+  if (!err) return 'Location unavailable. Click directly on the map to place a pin.';
+  switch (err.code) {
+    case 1: return 'Location permission denied. Allow location access in your browser/System Settings, or click directly on the map.';
+    case 2: return 'Location unavailable on this device. Click directly on the map to place a pin.';
+    case 3: return 'Location request timed out. Try again or click directly on the map.';
+    default: return (err.message || 'Location unavailable') + ' — click directly on the map instead.';
+  }
+}
+
+function requestPos(opts) {
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) { reject('Geolocation not supported'); return; }
     navigator.geolocation.getCurrentPosition(
       p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      err => reject(err.message || 'Location unavailable'),
-      { enableHighAccuracy: true, timeout: 10000 });
+      err => reject(err),
+      opts
+    );
   });
+}
+
+export async function getLocation() {
+  if (!navigator.geolocation) {
+    throw new Error('Geolocation is not supported by this browser. Click directly on the map instead.');
+  }
+  if (typeof window !== 'undefined' && window.isSecureContext === false) {
+    throw new Error('Browser geolocation requires HTTPS or localhost. Click directly on the map instead.');
+  }
+  try {
+    // Fast Wi-Fi/network lookup first (reliable on macOS Safari & Chrome laptops)
+    return await requestPos({ enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 });
+  } catch (firstErr) {
+    if (firstErr && firstErr.code === 1) {
+      throw new Error(geoErrorMessage(firstErr));
+    }
+    try {
+      return await requestPos({ enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+    } catch (secondErr) {
+      throw new Error(geoErrorMessage(secondErr));
+    }
+  }
 }

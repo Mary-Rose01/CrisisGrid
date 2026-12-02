@@ -59,4 +59,14 @@ public class IncidentService
 
     public async Task<List<IncidentStat>> GetStatsAsync() =>
         (await _sb.Client.From<IncidentStat>().Get()).Models;
+
+    public async Task<List<(string Label, int Points)>> ExplainPriorityAsync(Guid incidentId)
+    {
+        var json = await _sb.RpcAsync("explain_priority", new Dictionary<string, object> { { "p_incident", incidentId } });
+        var list = new List<(string, int)>();
+        if (json is { ValueKind: System.Text.Json.JsonValueKind.Array } arr)
+            foreach (var e in arr.EnumerateArray())
+                list.Add((e.GetProperty("label").GetString() ?? "", e.GetProperty("points").GetInt32()));
+        return list;
+    }
 }

@@ -17,11 +17,17 @@ var key = builder.Configuration["SupabaseAnonKey"] ?? throw new InvalidOperation
 builder.Services.AddSingleton(sp =>
     new SupabaseService(url, key, new LocalStorageSessionHandler((IJSInProcessRuntime)sp.GetRequiredService<IJSRuntime>())));
 builder.Services.AddSingleton<AuthService>();
+builder.Services.AddSingleton<LocalizationService>();
 builder.Services.AddSingleton<LiveTicker>();
 builder.Services.AddSingleton<ToastService>();
 builder.Services.AddSingleton<IncidentService>();
 builder.Services.AddSingleton<DispatchService>();
+builder.Services.AddSingleton<EvacService>();
+builder.Services.AddSingleton<InventoryService>();
+builder.Services.AddSingleton<CommsService>();
+builder.Services.AddSingleton<OpsIntelligenceService>();
 builder.Services.AddScoped<MapService>();
+builder.Services.AddScoped<RealtimeService>();
 
 builder.Services.AddAuthorizationCore();
 builder.Services.AddCascadingAuthenticationState();

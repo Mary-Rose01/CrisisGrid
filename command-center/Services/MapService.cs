@@ -15,6 +15,7 @@ public class MapService : IAsyncDisposable
     private readonly ToastService _toast;
     private IJSObjectReference? _module;
     private string? _lastInc, _lastUnits, _lastEvac, _lastLines;
+    private Dictionary<Guid, string>? _agencyCache;
     private readonly HashSet<Guid> _seen = new();
     private bool _firstLoad = true;
 
@@ -63,15 +64,26 @@ public class MapService : IAsyncDisposable
 
     public async Task RefreshStaffAsync(Func<Incident, bool>? filter = null)
     {
-        var incidents = await _incidents.GetQueueAsync(openOnly: true, limit: 500);
+        var incTask = _incidents.GetQueueAsync(openOnly: true, limit: 500);
+        var unitsTask = _dispatch.GetUnitsAsync();
+        var evacTask = _sb.Client.From<EvacCenter>().Get();
+        var dispTask = _dispatch.GetActiveAsync();
+        var agenciesTask = _agencyCache == null ? _dispatch.GetAgenciesAsync() : Task.FromResult(new List<Agency>());
+
+        await Task.WhenAll(incTask, unitsTask, evacTask, dispTask, agenciesTask);
+
+        if (_agencyCache == null)
+            _agencyCache = agenciesTask.Result.ToDictionary(a => a.Id, a => a.Name);
+
+        var incidents = incTask.Result;
         Incidents = incidents;
         var shown = filter == null ? incidents : incidents.Where(filter).ToList();
 
-        var units = await _dispatch.GetUnitsAsync();
-        var agencies = (await _dispatch.GetAgenciesAsync()).ToDictionary(a => a.Id, a => a.Name);
-        var evac = (await _sb.Client.From<EvacCenter>().Get()).Models;
+        var units = unitsTask.Result;
+        var agencies = _agencyCache;
+        var evac = evacTask.Result.Models;
         EvacCenters = evac;
-        var dispatches = await _dispatch.GetActiveAsync();
+        var dispatches = dispTask.Result;
 
         var incJson = ToJson(shown.Select(i => new { id = i.Id, title = i.Title, type = i.Type, priorityLabel = i.PriorityLabel, status = i.Status, severity = i.Severity, lat = i.Lat, lng = i.Lng }));
         var unitJson = ToJson(units.Select(u => new { id = u.Id, name = u.Name, agency = agencies.GetValueOrDefault(u.AgencyId), status = u.Status, capability = u.Capability, lat = u.Lat, lng = u.Lng }));
@@ -103,8 +115,11 @@ public class MapService : IAsyncDisposable
 
     public async Task RefreshPublicAsync()
     {
-        var inc = (await _sb.Client.From<PublicIncident>().Get()).Models;
-        var evac = (await _sb.Client.From<EvacCenter>().Get()).Models;
+        var incTask = _sb.Client.From<PublicIncident>().Get();
+        var evacTask = _sb.Client.From<EvacCenter>().Get();
+        await Task.WhenAll(incTask, evacTask);
+        var inc = incTask.Result.Models;
+        var evac = evacTask.Result.Models;
         EvacCenters = evac;
         var incJson = ToJson(inc.Select(i => new { id = i.Id, title = i.Title, type = i.Type, priorityLabel = i.PriorityLabel, status = i.Status, severity = i.Severity, lat = i.Lat, lng = i.Lng }));
         var evacJson = ToJson(evac.Select(c => new { id = c.Id, name = c.Name, barangay = c.Barangay, occupancy = c.Occupancy, capacity = c.Capacity, status = c.Status, lat = c.Lat, lng = c.Lng }));

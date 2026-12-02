@@ -11,9 +11,13 @@ public class SupabaseService
 {
     private bool _initialized;
     public Supabase.Client Client { get; }
+    public string Url { get; }
+    public string AnonKey { get; }
 
     public SupabaseService(string url, string anonKey, IGotrueSessionPersistence<Session> sessionHandler)
     {
+        Url = url;
+        AnonKey = anonKey;
         Client = new Supabase.Client(url, anonKey, new SupabaseOptions
         {
             AutoRefreshToken = true,

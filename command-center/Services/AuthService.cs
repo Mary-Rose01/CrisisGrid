@@ -34,11 +34,15 @@ public class AuthService
     /// Returns true when signed in immediately (email confirmation OFF).
     public async Task<bool> SignUpAsync(string fullName, string email, string password)
     {
-        var session = await _sb.Client.Auth.SignUp(email, password, new SignUpOptions
-        {
-            Data = new Dictionary<string, object> { { "full_name", fullName } }
-        });
-        if (session?.AccessToken == null) return false;
+        var state = await _sb.Client.Auth.SignUpAsync(
+            Supabase.Gotrue.Constants.SignUpType.Email,
+            email,
+            password,
+            new SignUpOptions
+            {
+                Data = new Dictionary<string, object> { { "full_name", fullName } }
+            });
+        if (state?.Session?.AccessToken == null) return false;
         await LoadProfileAsync();
         return true;
     }
