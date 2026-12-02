@@ -1,0 +1,8 @@
+[build]
+  command = "dotnet publish command-center/command-center.csproj -c Release -o release"
+  publish = "release/wwwroot"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

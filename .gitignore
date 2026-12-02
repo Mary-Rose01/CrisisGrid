@@ -6,6 +6,18 @@
 command-center/tailwindcss
 command-center/wwwroot/appsettings.json
 
+# Local environment, OS, Python & JS artifacts
+.DS_Store
+.local/
+Library/
+command-center/Library/
+.venv/
+.pytest_cache/
+**/__pycache__/
+node_modules/
+citizen-pwa/dist/
+citizen-pwa/.env
+
 
 # User-specific files
 *.rsuser
@@ -428,3 +440,13 @@ FodyWeavers.xsd
 
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
+
+
+# Python virtual environments & pytest cache
+.venv/
+venv/
+.pytest_cache/
+
+# React Citizen PWA build & local env
+citizen-pwa/dist/
+citizen-pwa/.env

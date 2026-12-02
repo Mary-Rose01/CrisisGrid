@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Create dummy appsettings for build
+        run: cp command-center/wwwroot/appsettings.example.json command-center/wwwroot/appsettings.json
+
+      - name: Restore and build command-center
+        run: dotnet build command-center/command-center.csproj --configuration Release
+
+      - name: Run xUnit tests
+        run: dotnet test tests/CommandCenter.Tests/CommandCenter.Tests.csproj --configuration Release --verbosity normal
+
+  build-citizen-pwa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install and build React Citizen PWA
+        working-directory: citizen-pwa
+        env:
+          VITE_SUPABASE_URL: https://example.supabase.co
+          VITE_SUPABASE_ANON_KEY: example-publishable-key
+        run: npm install && npm run build
+
+  api-integration-tests:
+    runs-on: ubuntu-latest
+    needs: build-and-unit-tests
+    if: ${{ secrets.SUPABASE_URL != '' && secrets.SUPABASE_ANON_KEY != '' && secrets.DEMO_PASSWORD != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: pip install -r tests/api-integration/requirements.txt
+
+      - name: Run 5-role RLS, scoring, and dispatch race tests
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+        run: pytest -v tests/api-integration/test_crisisgrid_api.py

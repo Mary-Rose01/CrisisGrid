@@ -1,27 +1,30 @@
 # CrisisGrid
 
-**Disaster Response Command Center** — a role-based emergency incident reporting, prioritization, live GIS mapping, and geospatial resource dispatch platform built with **Blazor WebAssembly (.NET 10)** and **Supabase (PostgreSQL + PostGIS)**.
+**Disaster Response Command Center** — a role-based emergency incident reporting, prioritization, live GIS mapping, geospatial resource dispatch, and evacuation center management platform built with **Blazor WebAssembly (.NET 10)** and **Supabase (PostgreSQL + PostGIS + Realtime)**.
 
 ---
 
 ## Overview
 
-CrisisGrid provides a single operational picture for multi-agency disaster response. Business logic (incident priority scoring, geospatial unit ranking, and atomic dispatch state transitions) and access control (Row-Level Security) are enforced directly in PostgreSQL rather than in client code.
+CrisisGrid provides a single operational picture for multi-agency disaster response (modeled on Philippine LGU/DRRMO operations). Business logic (configurable incident priority scoring, geospatial unit ranking, atomic dispatch state transitions, and evacuation capacity management) and access control (Row-Level Security) are enforced directly in PostgreSQL rather than in client code.
 
 ### Implemented Features
 
 - **Authentication & Role-Based Access Control (RBAC)** — Email/password authentication with `localStorage` session persistence, role-based post-login routing, route guards, and an admin user/role management console (`/admin/users`).
-- **Incident Reporting & Automated Prioritization** — Authenticated users submit geo-tagged incident reports via an interactive map picker or browser geolocation (`/report`). A PostgreSQL trigger (`compute_priority`) automatically calculates priority scores and labels (`critical`, `high`, `medium`, `low`) from severity, affected population, vulnerable groups, hazard type, and verification score.
-- **Prioritized Incident Queue & Audit Timeline** — Filterable staff queue sorted by priority (`/incidents`), detailed incident view with priority factor breakdown, verify/reject/resolve actions, and an immutable event timeline (`/incidents/{id}`), plus an operations KPI dashboard (`/dashboard`).
-- **Live GIS Map & Public Advisory Feed** — Full-screen Leaflet + OpenStreetMap view (`/map`) with layer toggles (incidents, units, evacuation centers, active dispatch polylines), type/status filters, top-10 incident side panel, and critical-incident toast/pulse alerts. Includes an unauthenticated public advisory map (`/public-map`) exposing only verified, non-simulated incidents and evacuation centers.
-- **Geospatial Resource Dispatch** — PostGIS-powered unit recommendation RPC (`suggest_units`) ranking available units by capability match first and true geographic distance second, human-in-the-loop confirmation (`confirm_dispatch`), unit CRUD management (`/units`), and a responder assignment workflow (`/my-assignments`) with `En route` → `On scene` → `Completed` transitions and GPS location updates.
+- **Incident Reporting & Configurable Prioritization** — Mobile-friendly geo-tagged incident reporting via an interactive map picker or browser GPS (`/report`). A PostgreSQL trigger (`compute_priority`) calculates priority scores and labels (`critical`, `high`, `medium`, `low`) from a tunable `scoring_weights` table, with `explain_priority` driving UI factor chips.
+- **Prioritized Incident Queue & Audit Timeline** — Filterable staff queue sorted by priority (`/incidents`), detailed incident view with priority breakdown, verify/reject/resolve actions, and an immutable event timeline (`/incidents/{id}`), plus an operations KPI dashboard (`/dashboard`).
+- **Live GIS Map & Public Advisory Feed** — Full-screen Leaflet + OpenStreetMap view (`/map`) with `leaflet.markercluster` for 500+ markers, WebSocket live updates via Supabase Realtime (with 30s fallback heartbeat), layer toggles, type/status/priority filters, and critical-incident toast/pulse alerts. Includes an unauthenticated public advisory map (`/public-map`) reading from the sanitized `public_incidents` view (zero reporter PII).
+- **Geospatial Resource Dispatch** — PostGIS-powered `suggest_units` RPC (GiST-indexed) ranking available units by capability match first and geodesic distance second, human-in-the-loop confirmation (`confirm_dispatch` with `FOR UPDATE` row locking against double-dispatch races), unit CRUD (`/units`), and a responder workflow (`/my-assignments`) with strict `En route → On scene → Completed` transitions and GPS location updates.
+- **Evacuation Center Management** — Facility capacity tracking (`/evac`) with atomic check-in/out (`evac_checkin_out`), automatic `full` status transition, ownership-scoped facility RLS, and a PostGIS `nearest_open_evac_centers` finder.
+- **Multi-Agency Supply Inventory & Transfers (`/inventory`)** — Agency-scoped stock management, low-stock alerts, and inter-agency transfer request/approval workflows.
+- **Real-Time Communication Hub (`/comms`)** — Live Supabase Realtime channels for verified public advisories, staff coordination, and per-incident threads.
+- **Operations Intelligence & Simulation (`/analytics`)** — Stale-incident auto-escalation (`F8`), barangay hazard hotspot analytics (`F10`), and isolated disaster surge simulation mode (`F11`, excluded from `/public-map`).
+- **Offline-First Citizen PWA (`citizen-pwa/`)** — Dedicated React + Vite PWA with bilingual (`EN / FIL`) public advisory map, nearest evacuation center finder, and offline-queued incident reporting.
+- **Automated Testing & CI** — xUnit unit tests (`tests/CommandCenter.Tests`), a 5-role live API/RLS/scoring/dispatch-race integration test suite (`tests/api-integration`), and GitHub Actions CI (`.github/workflows/ci.yml`).
 
-### Roadmap (Planned)
+### Current Limitations
 
-- Evacuation center capacity & evacuee check-in/out management (`/evac`)
-- Multi-agency supply inventory & inter-agency transfer requests (`/inventory`)
-- Real-time incident communication threads & public announcements (`/comms`)
-- Automated stale-incident escalation, report verification heuristics, hotspot analytics, disaster simulation mode, and an offline-first citizen PWA
+- Priority scoring is rule-based (tunable via `scoring_weights`, not ML); distance uses PostGIS geodesic distance (`ST_Distance`), not road-network routing; seeded data is simulated for Cebu City.
 
 ---
 
@@ -29,17 +32,67 @@ CrisisGrid provides a single operational picture for multi-agency disaster respo
 
 | Layer | Technology |
 | --- | --- |
-| **Frontend** | Blazor WebAssembly (`.NET 10`), Tailwind CSS v4 |
-| **Mapping** | Leaflet `1.9.4` (ES module JS interop) + OpenStreetMap tiles |
-| **Backend / Database** | Supabase (PostgreSQL + PostGIS) |
-| **Auth & Security** | Supabase Auth (GoTrue), PostgreSQL Row-Level Security (RLS), `SECURITY DEFINER` RPCs |
-| **Live Updates** | 5-second polling heartbeat (`LiveTicker`) with Supabase Realtime publication enabled |
+| **Frontend** | Blazor WebAssembly (`.NET 10`), Tailwind CSS v4 (responsive mobile drawer + desktop sidebar) |
+| **Mapping** | Leaflet `1.9.4` + `leaflet.markercluster` `1.5.3` (ES module JS interop) + OpenStreetMap tiles |
+| **Backend / Database** | Supabase (PostgreSQL + PostGIS + GoTrue Auth + PostgREST) |
+| **Security** | PostgreSQL Row-Level Security (RLS) on all tables, `SECURITY DEFINER` RPCs with `search_path = public` and `FOR UPDATE` locks |
+| **Live Updates** | Supabase Realtime WebSockets (`wwwroot/js/realtime.js` via `@supabase/supabase-js`) with 30s `LiveTicker` fallback |
 
-### Design Principles
+### Architecture & Data Flow
 
-- **Database-first logic:** Priority calculation (`compute_priority` trigger), dispatch ranking (`suggest_units`), and multi-table state transitions (`confirm_dispatch`, `advance_dispatch`, `set_incident_status`) execute atomically in PostgreSQL.
-- **Defense in depth:** UI role guards (`RoleGuard`) control navigation UX, while PostgreSQL RLS policies and `SECURITY DEFINER` functions enforce actual permissions at the data layer.
-- **Geo simplification:** Tables store `lat`/`lng` doubles alongside generated PostGIS `geography(point, 4326)` columns (`geom`) indexed with GiST, keeping client models free of geometry types.
+```mermaid
+flowchart LR
+    subgraph Client["Blazor WebAssembly (.NET 10)"]
+        UI["Pages & RoleGuard"]
+        Svc["Services (Auth, Incident, Dispatch, Evac, Map)"]
+        JS["JS Interop (map.js + realtime.js)"]
+        UI --> Svc
+        UI --> JS
+    end
+
+    subgraph Supabase["Supabase Platform"]
+        Auth["GoTrue Auth (JWT)"]
+        REST["PostgREST API"]
+        RT["Realtime WebSockets"]
+        subgraph PG["PostgreSQL + PostGIS"]
+            RLS["RLS Policies (11 tables)"]
+            RPC["SECURITY DEFINER RPCs & Triggers"]
+            Views["Sanitized Views (public_incidents, incident_stats)"]
+            Spatial["GiST Indexes (incidents, units, evac_centers)"]
+        end
+    end
+
+    Svc -- "HTTPS + Publishable Key + JWT" --> Auth
+    Svc -- "HTTPS + JWT" --> REST
+    JS -- "WSS + JWT" --> RT
+    REST --> RLS
+    REST --> RPC
+    REST --> Views
+    RT --> PG
+    RPC --> Spatial
+```
+
+### Entity-Relationship Diagram (Core Tables)
+
+```mermaid
+erDiagram
+    agencies ||--o{ profiles : employs
+    agencies ||--o{ units : owns
+    agencies ||--o{ inventory_items : stocks
+    profiles ||--o{ incidents : reports
+    profiles ||--o| units : operates
+    profiles ||--o{ evac_centers : manages
+    incidents ||--o{ incident_events : logs
+    incidents ||--o{ dispatches : assigned_to
+    units ||--o{ dispatches : fulfills
+    incidents ||--o{ messages : discusses
+    scoring_weights {
+        int id PK
+        int severity_weight
+        jsonb type_weights
+        int critical_threshold
+    }
+```
 
 ---
 
@@ -52,119 +105,118 @@ CrisisGrid provides a single operational picture for multi-agency disaster respo
 | View all incidents, live map & timelines | — | Yes | Yes | Yes | Yes |
 | Verify / reject / resolve incidents | — | — | — | Yes | Yes |
 | Suggest & confirm resource dispatch, manage units | — | — | — | Yes | Yes |
-| Advance own dispatch & update unit GPS location | — | Yes | — | Yes | Yes |
-| Manage users, roles & agency assignments | — | — | — | — | Yes |
+| View & advance own unit's dispatch + GPS update | — | Yes | — | Yes | Yes |
+| Manage assigned evacuation center capacity & needs | — | — | Yes (own) | Yes (all) | Yes (all) |
+| Manage users, roles, agencies & scoring weights | — | — | — | — | Yes |
 
 ---
 
-## Project Structure
+## Database RPC & View Reference
 
-```text
-CrisisGrid/
-├── supabase/
-│   └── migrations/
-│       ├── 001_base.sql                 # Extensions, enums, tables, triggers, RLS, views
-│       ├── 001b_grants.sql              # Explicit schema/table/function grants for API roles
-│       ├── 002_seed.sql                 # Demo agencies, units, evac centers, inventory, incidents
-│       ├── 003_incidents.sql            # Status RPC, creation audit trigger, incident_stats view
-│       ├── 004_dispatch.sql             # PostGIS suggest_units, confirm_dispatch, advance_dispatch
-│       └── 004b_security_hardening.sql  # Location RPC, tightened RLS, state transition & lock guards
-└── command-center/                      # Blazor WebAssembly application
-    ├── Layout/                          # MainLayout, NavMenu, EmptyLayout
-    ├── Models/                          # PostgREST table/view models and enum constants
-    ├── Pages/                           # Routable pages (Dashboard, Map, Incidents, Units, etc.)
-    ├── Services/                        # Supabase, Auth, Incident, Dispatch, Map, LiveTicker, Toast
-    ├── Shared/                          # RoleGuard, DispatchPanel, LocationPicker, badges, map UI
-    ├── Styles/                          # Tailwind CSS v4 entry point (app.css)
-    └── wwwroot/
-        ├── appsettings.example.json     # Template configuration (copy to appsettings.json)
-        ├── css/app.css                  # Pre-built Tailwind CSS output
-        └── js/map.js                    # Leaflet map & location picker ES module
-```
+| Object | Type | Access | Purpose |
+| --- | --- | --- | --- |
+| `compute_priority()` | Trigger | Internal | Computes `priority_score` and `priority_label` from `scoring_weights` |
+| `explain_priority(p_incident)` | RPC | `authenticated` | Returns per-factor priority point breakdown matching DB weights |
+| `set_incident_status(p_incident, p_status, p_note)` | RPC (`DEFINER`) | `is_ops()` | Updates incident status and appends immutable `incident_events` audit entry |
+| `suggest_units(p_incident, p_limit)` | RPC | `is_ops()` | PostGIS GiST query ranking available units by capability match, then `ST_Distance` |
+| `confirm_dispatch(p_incident, p_unit)` | RPC (`DEFINER`) | `is_ops()` | Locks unit row (`FOR UPDATE`), creates dispatch, marks unit `dispatched` |
+| `advance_dispatch(p_dispatch, p_status)` | RPC (`DEFINER`) | `is_ops()` or unit responder | Validates strict transitions, updates incident/unit, auto-resolves on last completion |
+| `update_my_unit_location(p_lat, p_lng)` | RPC (`DEFINER`) | Unit responder | Updates only the caller's linked unit coordinates with range validation |
+| `evac_checkin_out(p_center, p_delta)` | RPC (`DEFINER`) | `is_ops()` or center manager | Atomic occupancy change (`FOR UPDATE`), bounds check, auto-`full` status |
+| `nearest_open_evac_centers(p_lat, p_lng, p_limit)` | RPC | `anon`, `authenticated` | Returns nearest open centers with remaining capacity via PostGIS |
+| `public_incidents` | View | `anon`, `authenticated` | Sanitized active/verified non-simulated incidents (no PII/reporter ID) |
+| `incident_stats` | View (`security_invoker`) | `authenticated` | Open incident counts grouped by priority and status |
 
 ---
 
-## Prerequisites
+## Getting Started (Under 15 Minutes)
+
+### Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - A [Supabase](https://supabase.com/) project (free tier is sufficient)
-- *(Optional)* [Tailwind CSS v4 standalone CLI](https://github.com/tailwindlabs/tailwindcss/releases) — only needed if you modify CSS/Tailwind classes; compiled styles are already committed in `command-center/wwwroot/css/app.css`.
+- *(Optional)* Python 3.10+ for running live 5-role API/RLS integration tests
 
----
-
-## Getting Started
-
-### 1. Clone the Repository
+### 1. Clone & Set Up Supabase
 
 ```bash
 git clone <your-repo-url>
 cd CrisisGrid
 ```
 
-### 2. Set Up Supabase
+1. Create a Supabase project and copy your **Project URL** and **Publishable (`anon`) key** from **Project Settings → API**.
+2. In **Database → Extensions**, enable **`postgis`**.
+3. In **Authentication → Providers → Email**, enable Email auth (turn **Confirm email** off for local demos).
+4. In the **SQL Editor**, initialize the database using **either**:
+   - **One-shot setup (fastest for a fresh DB):** Paste and run [`supabase/setup_all.sql`](supabase/setup_all.sql) once, **or**
+   - **Chronological migrations (incremental / Supabase CLI):** Run `supabase/migrations/` in exact order (`001_base.sql` → `001b_grants.sql` → `002_seed.sql` → `003_incidents.sql` → `004_dispatch.sql` → `004b_security_hardening.sql` → `005_hardening.sql` → `006_evac_centers.sql` → `007_inventory_comms.sql` → `008_intelligence_sim.sql`). See [`supabase/README.md`](supabase/README.md) for details.
 
-1. Create a new Supabase project and note your **Project URL** and **Publishable (anon) key** from **Project Settings → API**.
-2. In **Database → Extensions**, ensure **`postgis`** is enabled.
-3. In **Authentication → Providers → Email**, enable Email authentication. For local demos, turn **Confirm email** off.
-4. Open the **SQL Editor** and run the migration files in `supabase/migrations/` **in exact order**:
-   1. `001_base.sql`
-   2. `001b_grants.sql`
-   3. `002_seed.sql`
-   4. `003_incidents.sql`
-   5. `004_dispatch.sql`
-   6. `004b_security_hardening.sql`
+### 2. Create Demo Accounts
 
-### 3. Create Demo Accounts (Optional)
-
-In **Authentication → Users → Add user**, create these accounts with **Auto Confirm User** checked:
-
+In **Authentication → Users → Add user** (with **Auto Confirm User** checked), create:
 - `admin@demo.ph`
 - `dispatch@demo.ph`
 - `responder@demo.ph`
 - `facility@demo.ph`
 - `citizen@demo.ph`
 
-Then run **only the promotion block at the bottom of `supabase/migrations/002_seed.sql`** in the SQL Editor to assign roles, agencies, and link `responder@demo.ph` to `Fire Truck 1`.
+Then re-run the promotion block at the bottom of `002_seed.sql` and `005_hardening.sql` so roles, agencies, `Fire Truck 1` (`responder@demo.ph`), and `Cebu City Sports Center` (`facility@demo.ph`) are linked.
 
-### 4. Configure the Application
-
-Copy the example configuration file and add your Supabase credentials:
+### 3. Configure & Run Locally
 
 ```bash
 cp command-center/wwwroot/appsettings.example.json command-center/wwwroot/appsettings.json
-```
+# Fill in SupabaseUrl and SupabaseAnonKey in command-center/wwwroot/appsettings.json
 
-Edit `command-center/wwwroot/appsettings.json`:
-
-```json
-{
-  "SupabaseUrl": "https://YOUR_PROJECT_REF.supabase.co",
-  "SupabaseAnonKey": "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
-}
-```
-
-> `command-center/wwwroot/appsettings.json` is listed in `.gitignore` so environment-specific credentials are not committed.
-
-### 5. Run Locally
-
-```bash
 cd command-center
 dotnet run
 ```
 
-Open `http://localhost:5224` in your browser. Visit `/public-map` for the unauthenticated advisory view, or `/login` to sign in.
+Open `http://localhost:5224` (`/public-map` for unauthenticated view, `/login` to sign in).
 
 ---
 
-## Rebuilding Styles (Optional)
+## Testing & Verification
 
-If you modify Tailwind utility classes or `command-center/Styles/app.css`, place the [Tailwind CSS v4 standalone CLI binary](https://github.com/tailwindlabs/tailwindcss/releases) at `command-center/tailwindcss` (`chmod +x command-center/tailwindcss`). `dotnet build` will automatically compile `Styles/app.css` to `wwwroot/css/app.css`.
+### Unit Tests (.NET / xUnit)
+
+```bash
+dotnet test tests/CommandCenter.Tests/CommandCenter.Tests.csproj
+```
+
+### Live 5-Role RLS, Scoring & Dispatch Concurrency Tests (Python / pytest)
+
+```bash
+pip install -r tests/api-integration/requirements.txt
+export SUPABASE_URL="https://YOUR_PROJECT_REF.supabase.co"
+export SUPABASE_ANON_KEY="YOUR_PUBLISHABLE_OR_ANON_KEY"
+export DEMO_PASSWORD="YOUR_DEMO_ACCOUNTS_PASSWORD"
+pytest -v tests/api-integration/test_crisisgrid_api.py
+```
+
+### Query Plan Verification (PostGIS GiST Index)
+
+Run in Supabase SQL Editor to verify sub-500ms nearest-unit lookup:
+
+```sql
+EXPLAIN ANALYZE
+SELECT * FROM suggest_units((SELECT id FROM incidents LIMIT 1), 5);
+```
+
+---
+
+## 5-Minute End-to-End Demo Script (All 5 Roles)
+
+1. **Public Advisory (`0:00–0:30`):** Open `/public-map` unauthenticated. Show verified incidents and evacuation centers; point out zero reporter PII in popups.
+2. **Citizen (`0:30–1:30`):** Log in as `citizen@demo.ph` (or on mobile viewport). Submit a severe flood in Mabolo with 120 affected + vulnerable people via `/report` using the map picker. Show instant computed `critical` score and `/my-reports`.
+3. **Dispatcher (`1:30–3:00`):** Log in as `dispatch@demo.ph` in a second window. Observe the new incident appear live on `/map` with toast/pulse alert. Open the incident detail, inspect Postgres priority chips, click **Verify**, click **Suggest units** (capable Rescue Boat ranks above closer incapable units), and click **Assign**.
+4. **Responder (`3:00–4:00`):** Log in as `responder@demo.ph` on `/my-assignments`. Advance `En route` → `On scene` → `Completed`; show unit returning to `available` and incident auto-resolving in the timeline.
+5. **Facility & Admin (`4:00–5:00`):** Log in as `facility@demo.ph` on `/evac`. Check in evacuees to `Cebu City Sports Center` (assigned center), note read-only lock on other centers, and run **Find nearest open**. Switch to `admin@demo.ph` to show `/admin/users` role management.
 
 ---
 
 ## Security Notes
 
-- **Never use the Supabase `service_role` / secret key in client code.** Only the publishable (`anon`) key is used in Blazor WebAssembly.
-- **Row-Level Security (RLS)** is enabled on all tables. Sensitive state transitions and responder GPS updates are restricted to `SECURITY DEFINER` RPCs with role checks, row locks (`FOR UPDATE`), and transition validation.
-- External CDN assets (Leaflet CSS/JS) are loaded with SHA-512 Subresource Integrity (`integrity`) hashes and `crossorigin="anonymous"`.
-- Map popups escape all user-supplied text before rendering to prevent XSS.
+- **Never use the Supabase `service_role` key in client code.** Only the publishable (`anon`) key is used in Blazor WebAssembly, and `appsettings.json` is gitignored.
+- **Row-Level Security (RLS)** is enabled on all 11 tables. Sensitive state transitions, GPS updates, and occupancy changes execute inside `SECURITY DEFINER` RPCs with role/ownership checks, `FOR UPDATE` locks, and transition validation.
+- External CDN assets use `crossorigin="anonymous"` (with SRI hashes on Leaflet), and all map popups HTML-escape user-supplied text.
