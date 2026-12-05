@@ -38,7 +38,7 @@
                     <div>
                         <div class="cg-micro">Authenticated access</div>
                         <h2 class="text-xl font-black tracking-tight text-[#F8F5FF] mt-1">Sign in</h2>
-                        <p class="text-xs text-[#92899F] mt-1">For citizens submitting reports, responders, facility staff, and dispatchers.</p>
+                        <p class="text-xs text-[#92899F] mt-1">All 5 roles sign in here: Admin, Dispatcher, Responder, Facility Manager, and Citizen.</p>
                     </div>
                     <div>
                         <label for="login-email" class="@Ui.Label">Email</label>
@@ -52,7 +52,7 @@
                 </div>
                 <div class="space-y-2.5 pt-1">
                     <button type="button" class="@Ui.BtnPrimary w-full py-2.5 text-sm" disabled="@_busy" @onclick="SignIn">@(_busy ? "Signing in…" : "Sign in")</button>
-                    <a href="/register" class="@Ui.BtnGhost w-full py-2">Create citizen account</a>
+                    <a href="/register" class="@Ui.BtnGhost w-full py-2">Create account (Citizen / Staff)</a>
                 </div>
             </section>
         </div>

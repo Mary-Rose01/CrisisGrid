@@ -9,8 +9,9 @@
         <div>
             <div class="cg-micro">Administration / Governance</div>
             <h1 class="cg-heading mt-1.5">SYSTEM <span class="text-[#F31B82]">CONTROL</span></h1>
-            <p class="text-sm text-[#92899F] mt-1.5 max-w-xl">Manage registered accounts, assign operational roles, and link staff members to their agencies.</p>
+            <p class="text-sm text-[#92899F] mt-1.5 max-w-xl">Review pending staff access requests, assign operational roles, and link team members to their agencies.</p>
         </div>
+        <button class="@Ui.BtnGhost" disabled="@_busy" @onclick="Load">↻ Refresh</button>
     </div>
 
     @if (_error != null) { <p class="@Ui.AlertErr mb-4" role="alert">@_error</p> }
@@ -21,6 +22,10 @@
             <div class="cg-micro">Registered accounts</div>
             <div class="cg-stat-num text-[#48C8ED]">@_rows.Count</div>
         </div>
+        <div class="cg-stat" style="--glow: var(--cg-yellow)">
+            <div class="cg-micro">Pending approval</div>
+            <div class="cg-stat-num text-[#FFE14A]">@PendingRows.Count</div>
+        </div>
         <div class="cg-stat" style="--glow: var(--cg-pink)">
             <div class="cg-micro">Ops &amp; admins</div>
             <div class="cg-stat-num text-[#F31B82]">@_rows.Count(r => r.P.Role is "admin" or "dispatcher")</div>
@@ -29,11 +34,46 @@
             <div class="cg-micro">Field &amp; facility</div>
             <div class="cg-stat-num text-[#9C4EF5]">@_rows.Count(r => r.P.Role is "responder" or "facility")</div>
         </div>
-        <div class="cg-stat" style="--glow: var(--cg-green)">
-            <div class="cg-micro">Citizens</div>
-            <div class="cg-stat-num text-[#4BD6A0]">@_rows.Count(r => r.P.Role == "citizen")</div>
-        </div>
     </div>
+
+    @if (PendingRows.Count > 0)
+    {
+        <section class="@Ui.Panel border-[#65502B] mb-6">
+            <div class="@Ui.PanelHead">
+                <div>
+                    <div class="cg-micro text-[#FFE14A]">Action required</div>
+                    <h2 class="cg-panel-title mt-0.5">Pending staff role approvals</h2>
+                </div>
+                <span class="cg-badge cg-badge-high">@PendingRows.Count pending</span>
+            </div>
+            <div class="@Ui.PanelBody divide-y divide-[#251B34]">
+                @foreach (var r in PendingRows)
+                {
+                    <div class="py-3.5 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-4">
+                        <div class="min-w-0 space-y-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-sm font-bold text-[#F8F5FF]">@(string.IsNullOrWhiteSpace(r.P.FullName) ? r.P.Id.ToString()[..8] : r.P.FullName)</span>
+                                <span class="cg-badge cg-badge-high">Requested: @Ui.Title(r.P.RequestedRole)</span>
+                                @if (r.P.RequestedAgencyId.HasValue)
+                                {
+                                    <span class="cg-badge cg-badge-neutral">@AgencyName(r.P.RequestedAgencyId.Value)</span>
+                                }
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(r.P.RequestNote))
+                            {
+                                <div class="text-xs text-[#B4AABD]">Note: @r.P.RequestNote</div>
+                            }
+                            <div class="font-mono text-[10px] text-[#92899F]">Profile ID · @r.P.Id.ToString()[..8]</div>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <button class="@Ui.BtnOk" disabled="@_busy" @onclick='() => ReviewRequest(r, "approved")'>✓ Approve</button>
+                            <button class="@Ui.BtnDanger" disabled="@_busy" @onclick='() => ReviewRequest(r, "rejected")'>Reject</button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
 
     <section class="@Ui.Panel">
         <div class="@Ui.PanelHead">
@@ -47,6 +87,7 @@
                         <th>User</th>
                         <th>Role</th>
                         <th>Agency</th>
+                        <th>Status</th>
                         <th class="text-right">Action</th>
                     </tr>
                 </thead>
@@ -69,14 +110,32 @@
                                 @foreach (var a in _agencies) { <option value="@a.Id">@a.Name</option> }
                             </select>
                         </td>
+                        <td class="whitespace-nowrap">
+                            @if (r.P.ApprovalStatus == "pending")
+                            {
+                                <span class="cg-badge cg-badge-high">Pending @Ui.Title(r.P.RequestedRole)</span>
+                            }
+                            else if (r.P.ApprovalStatus == "approved")
+                            {
+                                <span class="cg-badge cg-badge-low">Approved</span>
+                            }
+                            else if (r.P.ApprovalStatus == "rejected")
+                            {
+                                <span class="cg-badge cg-badge-critical">Rejected</span>
+                            }
+                            else
+                            {
+                                <span class="font-mono text-[11px] text-[#92899F]">Active</span>
+                            }
+                        </td>
                         <td class="text-right whitespace-nowrap">
-                            <button class="@Ui.BtnPrimary" @onclick="() => Save(r)">Save</button>
+                            <button class="@Ui.BtnPrimary" disabled="@_busy" @onclick="() => Save(r)">Save</button>
                         </td>
                     </tr>
                 }
                 @if (_rows.Count == 0)
                 {
-                    <tr><td colspan="4" class="text-center text-[#92899F] py-10">No user profiles loaded.</td></tr>
+                    <tr><td colspan="5" class="text-center text-[#92899F] py-10">No user profiles loaded.</td></tr>
                 }
                 </tbody>
             </table>
@@ -95,21 +154,51 @@
     private List<Row> _rows = new();
     private List<Agency> _agencies = new();
     private string? _error, _msg;
+    private bool _busy;
 
-    protected override async Task OnInitializedAsync()
+    private List<Row> PendingRows => _rows.Where(r => r.P.ApprovalStatus == "pending").ToList();
+    private string AgencyName(Guid id) => _agencies.FirstOrDefault(a => a.Id == id)?.Name ?? id.ToString()[..8];
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
     {
         try
         {
             _agencies = await Dispatch.GetAgenciesAsync();
             var profiles = (await Sb.Client.From<Profile>().Order("created_at", Ordering.Ascending).Get()).Models;
             _rows = profiles.Select(p => new Row { P = p, Role = p.Role, AgencyKey = p.AgencyId?.ToString() ?? "" }).ToList();
+            _error = null;
         }
         catch (Exception ex) { _error = SupabaseService.Err(ex); }
+    }
+
+    private async Task ReviewRequest(Row r, string decision)
+    {
+        _error = _msg = null;
+        _busy = true;
+        try
+        {
+            await Sb.Client.Rpc("review_staff_request", new Dictionary<string, object?>
+            {
+                ["p_user"] = r.P.Id,
+                ["p_decision"] = decision,
+                ["p_role"] = decision == "approved" ? r.P.RequestedRole : null,
+                ["p_agency"] = decision == "approved" ? r.P.RequestedAgencyId : null
+            });
+            await Load();
+            _msg = decision == "approved"
+                ? $"Approved {r.P.FullName} as {Ui.Title(r.P.RequestedRole)}."
+                : $"Rejected staff request for {r.P.FullName}.";
+        }
+        catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        finally { _busy = false; }
     }
 
     private async Task Save(Row r)
     {
         _error = _msg = null;
+        _busy = true;
         try
         {
             Guid? agency = Guid.TryParse(r.AgencyKey, out var g) ? g : null;
@@ -121,5 +210,6 @@
             _msg = $"Saved {r.P.FullName}.";
         }
         catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        finally { _busy = false; }
     }
 }

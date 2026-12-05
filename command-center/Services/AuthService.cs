@@ -32,16 +32,29 @@ public class AuthService
     }
 
     /// Returns true when signed in immediately (email confirmation OFF).
-    public async Task<bool> SignUpAsync(string fullName, string email, string password)
+    /// Optional staff onboarding fields are stored safely in user metadata; Postgres always
+    /// assigns role='citizen' and approval_status='pending' until an Admin approves.
+    public async Task<bool> SignUpAsync(
+        string fullName,
+        string email,
+        string password,
+        string? requestedRole = null,
+        Guid? requestedAgencyId = null,
+        string? requestNote = null)
     {
+        var data = new Dictionary<string, object> { { "full_name", fullName } };
+        if (!string.IsNullOrWhiteSpace(requestedRole) && requestedRole != Roles.Citizen)
+        {
+            data["requested_role"] = requestedRole;
+            if (requestedAgencyId.HasValue) data["requested_agency_id"] = requestedAgencyId.Value.ToString();
+            if (!string.IsNullOrWhiteSpace(requestNote)) data["request_note"] = requestNote.Trim();
+        }
+
         var state = await _sb.Client.Auth.SignUpAsync(
             Supabase.Gotrue.Constants.SignUpType.Email,
             email,
             password,
-            new SignUpOptions
-            {
-                Data = new Dictionary<string, object> { { "full_name", fullName } }
-            });
+            new SignUpOptions { Data = data });
         if (state?.Session?.AccessToken == null) return false;
         await LoadProfileAsync();
         return true;

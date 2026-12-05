@@ -97,6 +97,18 @@
         </header>
 
         <main class="flex-1 px-4 py-5 md:px-7 md:py-6 min-w-0 w-full max-w-[1520px] mx-auto">
+            @if (Auth.IsSignedIn && Auth.CurrentProfile?.ApprovalStatus == "pending")
+            {
+                <div class="mb-5 rounded-[11px] border border-[#65502B] bg-[#332714]/65 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div class="text-xs md:text-sm text-[#FFE14A]">
+                        <span class="cg-badge cg-badge-high mr-2">Pending approval</span>
+                        Your request for <b>@Ui.Title(Auth.CurrentProfile.RequestedRole)</b> access is awaiting Admin review. You currently have Citizen access.
+                    </div>
+                    <button type="button" class="@Ui.BtnSmall shrink-0" disabled="@_checkingApproval" @onclick="CheckApproval">
+                        @(_checkingApproval ? "Checking…" : "↻ Check status")
+                    </button>
+                </div>
+            }
             @Body
         </main>
     </div>
@@ -104,6 +116,22 @@
 
 @code {
     private bool _menuOpen;
+    private bool _checkingApproval;
+
+    private async Task CheckApproval()
+    {
+        _checkingApproval = true;
+        try
+        {
+            var prevRole = Auth.Role;
+            await Auth.LoadProfileAsync();
+            if (Auth.Role != prevRole)
+            {
+                Nav.NavigateTo(Auth.HomeRoute());
+            }
+        }
+        finally { _checkingApproval = false; }
+    }
 
     private string DisplayName => Auth.CurrentProfile?.FullName is { Length: > 0 } n ? n : (Auth.Email ?? "Operator");
 
