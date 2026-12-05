@@ -17,6 +17,8 @@ command-center/Library/
 node_modules/
 citizen-pwa/dist/
 citizen-pwa/.env
+.vercel/
+release/
 
 
 # User-specific files

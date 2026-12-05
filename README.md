@@ -220,3 +220,26 @@ SELECT * FROM suggest_units((SELECT id FROM incidents LIMIT 1), 5);
 - **Never use the Supabase `service_role` key in client code.** Only the publishable (`anon`) key is used in Blazor WebAssembly, and `appsettings.json` is gitignored.
 - **Row-Level Security (RLS)** is enabled on all 11 tables. Sensitive state transitions, GPS updates, and occupancy changes execute inside `SECURITY DEFINER` RPCs with role/ownership checks, `FOR UPDATE` locks, and transition validation.
 - External CDN assets use `crossorigin="anonymous"` (with SRI hashes on Leaflet), and all map popups HTML-escape user-supplied text.
+
+---
+
+## Deploying to Vercel
+
+Deploy `command-center` (Blazor WASM) and `citizen-pwa` (React + Vite) as two Vercel projects from the same GitHub repository:
+
+### 1. Command Center (`command-center/`)
+1. Import the repo in Vercel with **Root Directory** set to `.` (repo root).
+2. Vercel automatically picks up `vercel.json` and runs `vercel-build.sh` (which installs `.NET 10`, generates `appsettings.json`, and publishes `release/wwwroot`).
+3. Set these **Environment Variables** in Vercel:
+   - `SUPABASE_URL` — your Supabase project URL
+   - `SUPABASE_ANON_KEY` — your Supabase publishable (`anon`) key
+
+### 2. Citizen PWA (`citizen-pwa/`)
+1. Import the same repo in Vercel with **Root Directory** set to `citizen-pwa`.
+2. Vercel automatically detects Vite via `citizen-pwa/vercel.json` (`npm run build` → `dist`).
+3. Set these **Environment Variables** in Vercel:
+   - `VITE_SUPABASE_URL` — your Supabase project URL
+   - `VITE_SUPABASE_ANON_KEY` — your Supabase publishable (`anon`) key
+
+### 3. Supabase Auth URLs
+After both apps deploy, add both `https://<your-app>.vercel.app` URLs to **Supabase Dashboard → Authentication → URL Configuration** (`Site URL` and `Redirect URLs`).
