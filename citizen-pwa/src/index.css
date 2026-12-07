@@ -314,3 +314,11 @@ tbody tr:hover { background: rgba(35, 22, 54, 0.55); }
   .topbar { padding: 10px 12px; }
   .card { padding: 14px; }
 }
+
+/* Overflow hardening for tablet/narrow widths */
+html, body { max-width: 100%; overflow-x: hidden; }
+.shell { width: 100%; box-sizing: border-box; }
+.shell > *, .topbar > *, .card, .map-box { min-width: 0; max-width: 100%; box-sizing: border-box; }
+.topbar-actions { justify-content: flex-end; }
+.leaflet-container { max-width: 100%; }
+input, select, textarea { max-width: 100%; box-sizing: border-box; }

@@ -129,11 +129,15 @@
                             }
                         </td>
                         <td class="text-right whitespace-nowrap">
-                            <button class="@Ui.BtnPrimary" disabled="@_busy" @onclick="() => Save(r)">Save</button>
+                            <button class="@Ui.BtnPrimary" disabled="@(_busy || r.P.ApprovalStatus == "pending")" title="@(r.P.ApprovalStatus == "pending" ? "Use Approve / Reject above" : null)" @onclick="() => Save(r)">Save</button>
                         </td>
                     </tr>
                 }
-                @if (_rows.Count == 0)
+                @if (_loading)
+                {
+                    <tr><td colspan="5" class="text-center text-[#92899F] py-10" role="status">Loading profiles…</td></tr>
+                }
+                else if (_rows.Count == 0)
                 {
                     <tr><td colspan="5" class="text-center text-[#92899F] py-10">No user profiles loaded.</td></tr>
                 }
@@ -159,10 +163,14 @@
     private List<Row> PendingRows => _rows.Where(r => r.P.ApprovalStatus == "pending").ToList();
     private string AgencyName(Guid id) => _agencies.FirstOrDefault(a => a.Id == id)?.Name ?? id.ToString()[..8];
 
+    private bool _loading = true;
+
     protected override async Task OnInitializedAsync() => await Load();
 
     private async Task Load()
     {
+        if (_busy) return;
+        _busy = true;
         try
         {
             _agencies = await Dispatch.GetAgenciesAsync();
@@ -171,6 +179,7 @@
             _error = null;
         }
         catch (Exception ex) { _error = SupabaseService.Err(ex); }
+        finally { _loading = false; _busy = false; }
     }
 
     private async Task ReviewRequest(Row r, string decision)
@@ -186,6 +195,7 @@
                 ["p_role"] = decision == "approved" ? r.P.RequestedRole : null,
                 ["p_agency"] = decision == "approved" ? r.P.RequestedAgencyId : null
             });
+            _busy = false;
             await Load();
             _msg = decision == "approved"
                 ? $"Approved {r.P.FullName} as {Ui.Title(r.P.RequestedRole)}."

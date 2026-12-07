@@ -1,7 +1,7 @@
 -- =============================================================================
 -- CrisisGrid — Combined One-Shot Supabase Setup Script
 -- =============================================================================
--- Assembled in chronological order from supabase/migrations/ (001 through 009).
+-- Assembled in chronological order from supabase/migrations/ (001 through 010).
 -- Prerequisites: Enable the `postgis` extension in Supabase Dashboard -> Extensions.
 -- For incremental/CLI workflows, use the individual files in supabase/migrations/.
 -- =============================================================================
@@ -1176,3 +1176,15 @@ begin
 end $$;
 
 grant execute on function review_staff_request(uuid, text, user_role, uuid) to authenticated;
+
+-- -----------------------------------------------------------------------------
+-- SOURCE: supabase/migrations/010_public_feed_cleanup.sql
+-- -----------------------------------------------------------------------------
+-- Keep test/demo rows off the public map, and keep only genuinely active incidents.
+create or replace view public_incidents as
+  select id, type, title, severity, lat, lng, status, priority_label, created_at
+  from incidents
+  where status in ('verified','assigned','en_route','on_scene')
+    and is_simulated = false
+    and title !~* '^\s*\[test\]';
+grant select on public_incidents to anon, authenticated;

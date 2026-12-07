@@ -40,18 +40,20 @@
                         <h2 class="text-xl font-black tracking-tight text-[#F8F5FF] mt-1">Sign in</h2>
                         <p class="text-xs text-[#92899F] mt-1">All 5 roles sign in here: Admin, Dispatcher, Responder, Facility Manager, and Citizen.</p>
                     </div>
+                    <form id="login-form" novalidate @onsubmit="SignIn" @onsubmit:preventDefault class="space-y-4">
                     <div>
                         <label for="login-email" class="@Ui.Label">Email</label>
                         <input id="login-email" class="@Ui.Input" type="email" autocomplete="email" placeholder="operator@crisisgrid.ph" @bind="_email" />
                     </div>
                     <div>
                         <label for="login-pass" class="@Ui.Label">Password</label>
-                        <input id="login-pass" class="@Ui.Input" type="password" autocomplete="current-password" placeholder="••••••••" @bind="_password" @onkeyup="OnKey" />
+                        <input id="login-pass" class="@Ui.Input" type="password" autocomplete="current-password" placeholder="••••••••" @bind="_password" />
                     </div>
                     @if (_error != null) { <p class="@Ui.AlertErr" role="alert">@_error</p> }
+                    </form>
                 </div>
                 <div class="space-y-2.5 pt-1">
-                    <button type="button" class="@Ui.BtnPrimary w-full py-2.5 text-sm" disabled="@_busy" @onclick="SignIn">@(_busy ? "Signing in…" : "Sign in")</button>
+                    <button type="submit" form="login-form" class="@Ui.BtnPrimary w-full py-2.5 text-sm" disabled="@_busy">@(_busy ? "Signing in…" : "Sign in")</button>
                     <a href="/register" class="@Ui.BtnGhost w-full py-2">Create account (Citizen / Staff)</a>
                 </div>
             </section>
@@ -69,11 +71,14 @@
         if (Auth.IsSignedIn) Nav.NavigateTo(Auth.HomeRoute(), replace: true);
     }
 
-    private async Task OnKey(KeyboardEventArgs e) { if (e.Key == "Enter") await SignIn(); }
-
     private async Task SignIn()
     {
-        _error = null; _busy = true;
+        _error = null;
+        if (string.IsNullOrWhiteSpace(_email) || string.IsNullOrWhiteSpace(_password))
+        { _error = "Please enter your email and password."; return; }
+        if (!System.Text.RegularExpressions.Regex.IsMatch(_email.Trim(), @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+        { _error = "Please enter a valid email address."; return; }
+        _busy = true;
         try
         {
             await Auth.SignInAsync(_email.Trim(), _password);

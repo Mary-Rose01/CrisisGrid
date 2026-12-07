@@ -9,13 +9,13 @@
 
 <div class="flex flex-col h-[100dvh] bg-[#080511] text-[#F8F5FF]">
     <header class="bg-[#090513] border-b border-[#30243F] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0 max-w-full">
             <a href="/" class="flex items-center gap-2 text-base font-black tracking-[-0.04em] text-[#F8F5FF] shrink-0">
                 <span class="w-7 h-7 rounded-[8px] bg-[#F31B82] text-[#16091A] grid place-items-center font-black text-sm">C</span>
                 <span>CRISIS<span class="text-[#F31B82]">GRID</span></span>
             </a>
             <span class="hidden sm:inline text-[#30243F]">|</span>
-            <span class="cg-badge cg-badge-high truncate">@Loc.T("public.banner")</span>
+            <span class="cg-badge cg-badge-high !whitespace-normal !leading-tight max-w-full">@Loc.T("public.banner")</span>
         </div>
         <div class="flex items-center gap-2 shrink-0">
             <button type="button" class="@Ui.BtnSmall font-mono" @onclick="ToggleLang">@(Loc.Language == "en" ? "EN / FIL" : "FIL / EN")</button>
@@ -28,7 +28,7 @@
     </header>
     <div class="relative flex-1 min-h-0">
         <div id="public-map" class="absolute inset-0"></div>
-        <div class="absolute bottom-3 left-3 z-[500]"><MapLegend ShowUnits="false" /></div>
+        <div class="absolute bottom-6 left-3 z-[500] max-sm:hidden"><MapLegend ShowUnits="false" /></div>
         @if (_error != null) { <div class="absolute top-3 right-3 z-[500] @Ui.AlertErr shadow-xl">@_error</div> }
     </div>
 </div>

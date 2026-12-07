@@ -1,6 +1,11 @@
 # CrisisGrid
 
-**Disaster Response Command Center** — a role-based emergency incident reporting, prioritization, live GIS mapping, geospatial resource dispatch, and evacuation center management platform built with **Blazor WebAssembly (.NET 10)** and **Supabase (PostgreSQL + PostGIS + Realtime)**.
+**Disaster Response Command Center** — a role-based emergency incident reporting, prioritization, live GIS mapping, geospatial resource dispatch, and evacuation center management platform built with **Blazor WebAssembly (.NET 10)**, **React + Vite (Citizen PWA)**, and **Supabase (PostgreSQL + PostGIS + Realtime)**.
+
+### Live Deployments
+
+- **Command Center (Blazor WASM):** https://crisis-grid-command-center.vercel.app/ ([Login](https://crisis-grid-command-center.vercel.app/login) · [Public Advisory Map](https://crisis-grid-command-center.vercel.app/public-map))
+- **Citizen PWA (React + Vite):** https://crisis-grid-citizen-pwa.vercel.app/
 
 ---
 
@@ -8,9 +13,9 @@
 
 CrisisGrid provides a single operational picture for multi-agency disaster response (modeled on Philippine LGU/DRRMO operations). Business logic (configurable incident priority scoring, geospatial unit ranking, atomic dispatch state transitions, and evacuation capacity management) and access control (Row-Level Security) are enforced directly in PostgreSQL rather than in client code.
 
-### Implemented Features
+### Features
 
-- **Authentication & Role-Based Access Control (RBAC)** — Email/password authentication with `localStorage` session persistence, role-based post-login routing, route guards, and an admin user/role management console (`/admin/users`).
+- **Authentication & Role-Based Access Control (RBAC)** — Email/password authentication with `localStorage` session persistence, role-based post-login routing, route guards, self-service staff role onboarding requests (`/register`), and an admin approval & user/role management console (`/admin/users`).
 - **Incident Reporting & Configurable Prioritization** — Mobile-friendly geo-tagged incident reporting via an interactive map picker or browser GPS (`/report`). A PostgreSQL trigger (`compute_priority`) calculates priority scores and labels (`critical`, `high`, `medium`, `low`) from a tunable `scoring_weights` table, with `explain_priority` driving UI factor chips.
 - **Prioritized Incident Queue & Audit Timeline** — Filterable staff queue sorted by priority (`/incidents`), detailed incident view with priority breakdown, verify/reject/resolve actions, and an immutable event timeline (`/incidents/{id}`), plus an operations KPI dashboard (`/dashboard`).
 - **Live GIS Map & Public Advisory Feed** — Full-screen Leaflet + OpenStreetMap view (`/map`) with `leaflet.markercluster` for 500+ markers, WebSocket live updates via Supabase Realtime (with 30s fallback heartbeat), layer toggles, type/status/priority filters, and critical-incident toast/pulse alerts. Includes an unauthenticated public advisory map (`/public-map`) reading from the sanitized `public_incidents` view (zero reporter PII).
@@ -18,13 +23,9 @@ CrisisGrid provides a single operational picture for multi-agency disaster respo
 - **Evacuation Center Management** — Facility capacity tracking (`/evac`) with atomic check-in/out (`evac_checkin_out`), automatic `full` status transition, ownership-scoped facility RLS, and a PostGIS `nearest_open_evac_centers` finder.
 - **Multi-Agency Supply Inventory & Transfers (`/inventory`)** — Agency-scoped stock management, low-stock alerts, and inter-agency transfer request/approval workflows.
 - **Real-Time Communication Hub (`/comms`)** — Live Supabase Realtime channels for verified public advisories, staff coordination, and per-incident threads.
-- **Operations Intelligence & Simulation (`/analytics`)** — Stale-incident auto-escalation (`F8`), barangay hazard hotspot analytics (`F10`), and isolated disaster surge simulation mode (`F11`, excluded from `/public-map`).
+- **Operations Intelligence & Simulation (`/analytics`)** — Stale-incident auto-escalation, barangay hazard hotspot analytics, and an isolated disaster surge simulation mode (excluded from `/public-map`).
 - **Offline-First Citizen PWA (`citizen-pwa/`)** — Dedicated React + Vite PWA with bilingual (`EN / FIL`) public advisory map, nearest evacuation center finder, and offline-queued incident reporting.
 - **Automated Testing & CI** — xUnit unit tests (`tests/CommandCenter.Tests`), a 5-role live API/RLS/scoring/dispatch-race integration test suite (`tests/api-integration`), and GitHub Actions CI (`.github/workflows/ci.yml`).
-
-### Current Limitations
-
-- Priority scoring is rule-based (tunable via `scoring_weights`, not ML); distance uses PostGIS geodesic distance (`ST_Distance`), not road-network routing; seeded data is simulated for Cebu City.
 
 ---
 
@@ -32,7 +33,7 @@ CrisisGrid provides a single operational picture for multi-agency disaster respo
 
 | Layer | Technology |
 | --- | --- |
-| **Frontend** | Blazor WebAssembly (`.NET 10`), Tailwind CSS v4 (responsive mobile drawer + desktop sidebar) |
+| **Frontend** | Blazor WebAssembly (`.NET 10`) + Tailwind CSS v4 (Command Center); React + Vite (Citizen PWA) |
 | **Mapping** | Leaflet `1.9.4` + `leaflet.markercluster` `1.5.3` (ES module JS interop) + OpenStreetMap tiles |
 | **Backend / Database** | Supabase (PostgreSQL + PostGIS + GoTrue Auth + PostgREST) |
 | **Security** | PostgreSQL Row-Level Security (RLS) on all tables, `SECURITY DEFINER` RPCs with `search_path = public` and `FOR UPDATE` locks |
@@ -129,11 +130,12 @@ erDiagram
 
 ---
 
-## Getting Started (Under 15 Minutes)
+## Getting Started
 
 ### Prerequisites
 
-- [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download) (for `command-center`)
+- [Node.js 18+](https://nodejs.org/) and `npm` (for `citizen-pwa`)
 - A [Supabase](https://supabase.com/) project (free tier is sufficient)
 - *(Optional)* Python 3.10+ for running live 5-role API/RLS integration tests
 
@@ -146,12 +148,12 @@ cd CrisisGrid
 
 1. Create a Supabase project and copy your **Project URL** and **Publishable (`anon`) key** from **Project Settings → API**.
 2. In **Database → Extensions**, enable **`postgis`**.
-3. In **Authentication → Providers → Email**, enable Email auth (turn **Confirm email** off for local demos).
+3. In **Authentication → Providers → Email**, enable Email auth (disable **Confirm email** for local development).
 4. In the **SQL Editor**, initialize the database using **either**:
-   - **One-shot setup (fastest for a fresh DB):** Paste and run [`supabase/setup_all.sql`](supabase/setup_all.sql) once, **or**
-   - **Chronological migrations (incremental / Supabase CLI):** Run `supabase/migrations/` in exact order (`001_base.sql` → `001b_grants.sql` → `002_seed.sql` → `003_incidents.sql` → `004_dispatch.sql` → `004b_security_hardening.sql` → `005_hardening.sql` → `006_evac_centers.sql` → `007_inventory_comms.sql` → `008_intelligence_sim.sql`). See [`supabase/README.md`](supabase/README.md) for details.
+   - **Full setup (fresh database):** Paste and run [`supabase/setup_all.sql`](supabase/setup_all.sql) once, **or**
+   - **Incremental migrations:** Run `supabase/migrations/` in order (`001_base.sql` through `010_public_feed_cleanup.sql`). See [`supabase/README.md`](supabase/README.md) for details.
 
-### 2. Create Demo Accounts
+### 2. Seed Test Accounts (Optional)
 
 In **Authentication → Users → Add user** (with **Auto Confirm User** checked), create:
 - `admin@demo.ph`
@@ -160,9 +162,11 @@ In **Authentication → Users → Add user** (with **Auto Confirm User** checked
 - `facility@demo.ph`
 - `citizen@demo.ph`
 
-Then re-run the promotion block at the bottom of `002_seed.sql` and `005_hardening.sql` so roles, agencies, `Fire Truck 1` (`responder@demo.ph`), and `Cebu City Sports Center` (`facility@demo.ph`) are linked.
+Then re-run the role-promotion block at the bottom of `002_seed.sql` and `005_hardening.sql` to link roles, agencies, `Fire Truck 1`, and `Cebu City Sports Center`.
 
 ### 3. Configure & Run Locally
+
+#### Command Center (Blazor WebAssembly)
 
 ```bash
 cp command-center/wwwroot/appsettings.example.json command-center/wwwroot/appsettings.json
@@ -174,9 +178,22 @@ dotnet run
 
 Open `http://localhost:5224` (`/public-map` for unauthenticated view, `/login` to sign in).
 
+#### Citizen PWA (React + Vite)
+
+```bash
+cd citizen-pwa
+cp .env.example .env
+# Fill in VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in citizen-pwa/.env
+
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. To preview a production build locally, run `npm run build && npm run preview` (`http://localhost:4173`).
+
 ---
 
-## Testing & Verification
+## Testing
 
 ### Unit Tests (.NET / xUnit)
 
@@ -184,40 +201,21 @@ Open `http://localhost:5224` (`/public-map` for unauthenticated view, `/login` t
 dotnet test tests/CommandCenter.Tests/CommandCenter.Tests.csproj
 ```
 
-### Live 5-Role RLS, Scoring & Dispatch Concurrency Tests (Python / pytest)
+### API & RLS Integration Tests (Python / pytest)
 
 ```bash
 pip install -r tests/api-integration/requirements.txt
 export SUPABASE_URL="https://YOUR_PROJECT_REF.supabase.co"
 export SUPABASE_ANON_KEY="YOUR_PUBLISHABLE_OR_ANON_KEY"
-export DEMO_PASSWORD="YOUR_DEMO_ACCOUNTS_PASSWORD"
+export DEMO_PASSWORD="YOUR_TEST_ACCOUNTS_PASSWORD"
 pytest -v tests/api-integration/test_crisisgrid_api.py
 ```
 
-### Query Plan Verification (PostGIS GiST Index)
-
-Run in Supabase SQL Editor to verify sub-500ms nearest-unit lookup:
-
-```sql
-EXPLAIN ANALYZE
-SELECT * FROM suggest_units((SELECT id FROM incidents LIMIT 1), 5);
-```
-
 ---
 
-## 5-Minute End-to-End Demo Script (All 5 Roles)
+## Security
 
-1. **Public Advisory (`0:00–0:30`):** Open `/public-map` unauthenticated. Show verified incidents and evacuation centers; point out zero reporter PII in popups.
-2. **Citizen (`0:30–1:30`):** Log in as `citizen@demo.ph` (or on mobile viewport). Submit a severe flood in Mabolo with 120 affected + vulnerable people via `/report` using the map picker. Show instant computed `critical` score and `/my-reports`.
-3. **Dispatcher (`1:30–3:00`):** Log in as `dispatch@demo.ph` in a second window. Observe the new incident appear live on `/map` with toast/pulse alert. Open the incident detail, inspect Postgres priority chips, click **Verify**, click **Suggest units** (capable Rescue Boat ranks above closer incapable units), and click **Assign**.
-4. **Responder (`3:00–4:00`):** Log in as `responder@demo.ph` on `/my-assignments`. Advance `En route` → `On scene` → `Completed`; show unit returning to `available` and incident auto-resolving in the timeline.
-5. **Facility & Admin (`4:00–5:00`):** Log in as `facility@demo.ph` on `/evac`. Check in evacuees to `Cebu City Sports Center` (assigned center), note read-only lock on other centers, and run **Find nearest open**. Switch to `admin@demo.ph` to show `/admin/users` role management.
-
----
-
-## Security Notes
-
-- **Never use the Supabase `service_role` key in client code.** Only the publishable (`anon`) key is used in Blazor WebAssembly, and `appsettings.json` is gitignored.
+- **Client credentials:** Only the Supabase publishable (`anon`) key is used in client code; the `service_role` key is never exposed. Local config files (`command-center/wwwroot/appsettings.json` and `citizen-pwa/.env`) are gitignored.
 - **Row-Level Security (RLS)** is enabled on all 11 tables. Sensitive state transitions, GPS updates, and occupancy changes execute inside `SECURITY DEFINER` RPCs with role/ownership checks, `FOR UPDATE` locks, and transition validation.
 - External CDN assets use `crossorigin="anonymous"` (with SRI hashes on Leaflet), and all map popups HTML-escape user-supplied text.
 
@@ -242,4 +240,4 @@ Deploy `command-center` (Blazor WASM) and `citizen-pwa` (React + Vite) as two Ve
    - `VITE_SUPABASE_ANON_KEY` — your Supabase publishable (`anon`) key
 
 ### 3. Supabase Auth URLs
-After both apps deploy, add both `https://<your-app>.vercel.app` URLs to **Supabase Dashboard → Authentication → URL Configuration** (`Site URL` and `Redirect URLs`).
+After both apps deploy, add both deployed URLs (`https://crisis-grid-command-center.vercel.app` and `https://crisis-grid-citizen-pwa.vercel.app`) to **Supabase Dashboard → Authentication → URL Configuration** (`Site URL` and `Redirect URLs`).

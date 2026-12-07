@@ -15,7 +15,7 @@ const DICT = {
     tabReport: 'Report Incident',
     online: 'Online',
     offline: 'Offline Mode',
-    banner: 'Verified active incidents and open evacuation centers only (zero reporter PII).',
+    banner: 'Active incidents and open evacuation centers (zero reporter PII).',
     findEvac: 'Tap map or use GPS to find nearest open evacuation centers',
     useLocation: 'Use my location',
     locating: 'Locating…',

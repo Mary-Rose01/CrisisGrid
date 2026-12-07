@@ -15,6 +15,7 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [authErr, setAuthErr] = useState(null);
+  const [authBusy, setAuthBusy] = useState(false);
 
   useEffect(() => {
     const onOnline = () => setOnline(true);
@@ -37,6 +38,8 @@ export default function App() {
   async function handleAuth(e) {
     e.preventDefault();
     setAuthErr(null);
+    setAuthBusy(true);
+    try {
     if (authMode === 'signin') {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) setAuthErr(error.message);
@@ -49,6 +52,11 @@ export default function App() {
       });
       if (error) setAuthErr(error.message);
       else setShowAuth(false);
+    }
+    } catch (err) {
+      setAuthErr(err?.message || 'Something went wrong. Please try again.');
+    } finally {
+      setAuthBusy(false);
     }
   }
 
@@ -103,20 +111,20 @@ export default function App() {
           {authMode === 'register' && (
             <label className="field">
               <span>Full name</span>
-              <input value={fullName} onChange={e => setFullName(e.target.value)} required />
+              <input name="fullName" autoComplete="name" value={fullName} onChange={e => setFullName(e.target.value)} required />
             </label>
           )}
           <label className="field">
             <span>Email</span>
-            <input type="email" value={email} onChange={e => setEmail(e.target.value)} required />
+            <input name="email" autoComplete="email" type="email" value={email} onChange={e => setEmail(e.target.value)} required />
           </label>
           <label className="field">
             <span>Password</span>
-            <input type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={6} />
+            <input name="password" autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'} type="password" value={password} onChange={e => setPassword(e.target.value)} required minLength={6} />
           </label>
           {authErr && <p className="alert-err" role="alert">{authErr}</p>}
-          <button type="submit" className="btn btn-primary">
-            {authMode === 'signin' ? t(lang, 'signIn') : t(lang, 'register')}
+          <button type="submit" className="btn btn-primary" disabled={authBusy}>
+            {authBusy ? '…' : authMode === 'signin' ? t(lang, 'signIn') : t(lang, 'register')}
           </button>
         </form>
       )}

@@ -21,6 +21,7 @@ Keep and run the numbered files in `migrations/` in exact order:
 9. `007_inventory_comms.sql` — Multi-agency inventory transfer RPCs and real-time comms policies.
 10. `008_intelligence_sim.sql` — Stale-incident auto-escalation, barangay hotspot view, and disaster simulation RPCs.
 11. `009_staff_onboarding.sql` — Staff role request columns, `handle_new_user()` metadata handling, public agency read policy, and Admin `review_staff_request` RPC.
+12. `010_public_feed_cleanup.sql` — Updates `public_incidents` view to exclude `[TEST]` rows from the public advisory feed.
 
 ## Linking Demo Accounts (After Creating Auth Users)
 After creating the 5 demo users in **Authentication → Users** (`admin@demo.ph`, `dispatch@demo.ph`, `responder@demo.ph`, `facility@demo.ph`, `citizen@demo.ph`), re-run the role/agency/unit/center promotion blocks at the bottom of `migrations/002_seed.sql` and `migrations/005_hardening.sql`.

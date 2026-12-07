@@ -191,7 +191,7 @@ export default function ReportView({ lang, user, online }) {
 
           <label className="field">
             <span>{t(lang, 'type')}</span>
-            <select value={type} onChange={e => setType(e.target.value)}>
+            <select name="type" value={type} onChange={e => setType(e.target.value)}>
               {INCIDENT_TYPES.map(opt => (
                 <option key={opt.value} value={opt.value}>
                   {lang === 'fil' ? opt.fil : opt.en}
@@ -202,32 +202,32 @@ export default function ReportView({ lang, user, online }) {
 
           <label className="field">
             <span>{t(lang, 'title')}</span>
-            <input value={title} onChange={e => setTitle(e.target.value)} required placeholder="e.g. Flood rising along Mabolo River" />
+            <input name="title" value={title} onChange={e => setTitle(e.target.value)} required placeholder="e.g. Flood rising along Mabolo River" />
           </label>
 
           <label className="field">
             <span>{t(lang, 'description')}</span>
-            <textarea rows={3} value={description} onChange={e => setDescription(e.target.value)} />
+            <textarea name="description" rows={3} value={description} onChange={e => setDescription(e.target.value)} />
           </label>
 
           <label className="field">
             <span>{t(lang, 'severity')}: {severity} / 5</span>
-            <input type="range" min={1} max={5} value={severity} onChange={e => setSeverity(Number(e.target.value))} />
+            <input name="severity" type="range" min={1} max={5} value={severity} onChange={e => setSeverity(Number(e.target.value))} />
           </label>
 
           <label className="field">
             <span>{t(lang, 'affected')}</span>
-            <input type="number" min={0} value={affectedCount} onChange={e => setAffectedCount(Number(e.target.value))} />
+            <input name="affectedCount" type="number" min={0} value={affectedCount} onChange={e => setAffectedCount(Number(e.target.value))} />
           </label>
 
           <label className="check-row">
-            <input type="checkbox" checked={hasVulnerable} onChange={e => setHasVulnerable(e.target.checked)} />
+            <input name="hasVulnerable" type="checkbox" checked={hasVulnerable} onChange={e => setHasVulnerable(e.target.checked)} />
             <span>{t(lang, 'vulnerable')}</span>
           </label>
 
           <label className="field">
             <span>{t(lang, 'barangay')}</span>
-            <input value={barangay} onChange={e => setBarangay(e.target.value)} placeholder="e.g. Mabolo" />
+            <input name="barangay" value={barangay} onChange={e => setBarangay(e.target.value)} placeholder="e.g. Mabolo" />
           </label>
         </div>
 
