@@ -45,21 +45,34 @@ jobs:
   api-integration-tests:
     runs-on: ubuntu-latest
     needs: build-and-unit-tests
-    if: ${{ secrets.SUPABASE_URL != '' && secrets.SUPABASE_ANON_KEY != '' && secrets.DEMO_PASSWORD != '' }}
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+      DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
     steps:
+      - name: Check integration test secrets
+        id: secrets-check
+        run: |
+          if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_ANON_KEY" ] && [ -n "$DEMO_PASSWORD" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping integration tests: SUPABASE_URL, SUPABASE_ANON_KEY, or DEMO_PASSWORD secret not set."
+          fi
+
       - uses: actions/checkout@v4
+        if: steps.secrets-check.outputs.enabled == 'true'
 
       - name: Setup Python
+        if: steps.secrets-check.outputs.enabled == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install test dependencies
+        if: steps.secrets-check.outputs.enabled == 'true'
         run: pip install -r tests/api-integration/requirements.txt
 
       - name: Run 5-role RLS, scoring, and dispatch race tests
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
-          DEMO_PASSWORD: ${{ secrets.DEMO_PASSWORD }}
+        if: steps.secrets-check.outputs.enabled == 'true'
         run: pytest -v tests/api-integration/test_crisisgrid_api.py
